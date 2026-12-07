@@ -2,6 +2,7 @@ package main
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 )
 
@@ -10,10 +11,17 @@ func (b Board) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
 		return b.handleMouseWheel(msg)
 	case tea.MouseButtonLeft:
-		// Left-click stays gated to normalMode -- clicks never leak into
-		// modals, unlike wheel scrolling which is extended to all of them.
-		if msg.Action == tea.MouseActionPress && b.mode == normalMode {
+		// Left-click is gated to normalMode and the action menu -- clicks
+		// never leak into the other modals, unlike wheel scrolling which is
+		// extended to all of them.
+		if msg.Action != tea.MouseActionPress {
+			return b, nil
+		}
+		switch b.mode {
+		case normalMode:
 			return b.handleMouseClick(msg)
+		case actionMenuMode:
+			return b.handleActionMenuClick(msg)
 		}
 	}
 	return b, nil
@@ -107,6 +115,34 @@ func (b Board) handlePRPickerWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	b.prPickerIndex = clampCursor(b.prPickerIndex, prCount, msg.Button == tea.MouseButtonWheelDown)
 	return b, nil
+}
+
+// handleActionMenuClick resolves a tap against the menu box exactly as the
+// renderer drew it (the same content, box and origin). A tap on an item row
+// puts the cursor there and runs it like Enter, so it goes through
+// runActionMenuCommand and dispatchBinding; a tap on a separator, the title,
+// the scroll indicators, the hints or the box's own border and padding does
+// nothing; a tap outside the box closes the menu like the close command.
+func (b Board) handleActionMenuClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	content, width := b.actionMenuContent()
+	box := b.modalBox(content, width)
+	x0, y0 := b.modalOrigin(box)
+	if msg.X < x0 || msg.X >= x0+lipgloss.Width(box) || msg.Y < y0 || msg.Y >= y0+lipgloss.Height(box) {
+		return b.runActionMenuCommand(keymap.CommandActionMenuClose)
+	}
+
+	col := msg.X - x0 - modalContentInsetX
+	if col < 0 || col >= modalContentWidth(width) {
+		return b, nil
+	}
+	layout := b.actionMenuRows()
+	contentLine := msg.Y - y0 - modalContentInsetY
+	item := layout.start + contentLine - layout.firstRowLine
+	if contentLine < layout.firstRowLine || item >= layout.end || b.actionMenu.items[item].label == "" {
+		return b, nil
+	}
+	b.actionMenu.cursor = item
+	return b.runActionMenuCommand(keymap.CommandActionMenuRun)
 }
 
 // pane names the screen region a mouse event lands in.

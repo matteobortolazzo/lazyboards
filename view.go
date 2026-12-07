@@ -1502,15 +1502,34 @@ func (b Board) viewCardDetail(col Column, contentWidth, panelHeight int, style l
 }
 
 func (b Board) renderModal(content string, width int) string {
-	modalStyle := lipgloss.NewStyle().
+	return lipgloss.Place(b.Width, b.Height, lipgloss.Center, lipgloss.Center, b.modalBox(content, width))
+}
+
+// modalBox renders the bordered, padded box renderModal centers, before it is
+// placed on the screen. Hit-testing a modal measures this same string.
+func (b Board) modalBox(content string, width int) string {
+	return lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("15")).
 		Padding(1, 2).
-		Width(width)
-
-	modal := modalStyle.Render(content)
-	return lipgloss.Place(b.Width, b.Height, lipgloss.Center, lipgloss.Center, modal)
+		Width(width).
+		Render(content)
 }
+
+// modalOrigin is the screen cell of box's top-left corner once renderModal
+// has placed it: the centering lipgloss.Place applies (the leftover cells
+// split with the smaller half first). A box larger than the screen is not
+// moved, so its origin is the screen's.
+func (b Board) modalOrigin(box string) (x, y int) {
+	return max(0, (b.Width-lipgloss.Width(box))/2), max(0, (b.Height-lipgloss.Height(box))/2)
+}
+
+// Cells between the modal box's outer corner and its first content cell: the
+// border plus the padding on the left, the border plus the top padding line.
+const (
+	modalContentInsetX = 3
+	modalContentInsetY = 2
+)
 
 func (b Board) viewCreateModal() string {
 	modalWidth := b.createModalWidth()
@@ -1874,24 +1893,55 @@ const actionMenuModalWidth = 50
 // bar under the rows (2).
 const actionMenuChromeLines = 8
 
+// actionMenuLayout is which items the menu draws and where: the visible
+// [start, end) range, the scroll indicators, and the line (within the modal
+// content) of items[start]. Every item takes exactly one line, so item i sits
+// on line firstRowLine + i - start. The renderer and the tap handler both read
+// it, so a row is clickable exactly where it is drawn.
+type actionMenuLayout struct {
+	start, end       int
+	showUp, showDown bool
+	firstRowLine     int
+}
+
+// actionMenuTitleLines is the title and its blank line above the rows.
+const actionMenuTitleLines = 2
+
+func (b Board) actionMenuRows() actionMenuLayout {
+	items := b.actionMenu.items
+	l := actionMenuLayout{start: 0, end: len(items), firstRowLine: actionMenuTitleLines}
+	if b.Height > 0 {
+		maxRowLines := b.Height - actionMenuChromeLines
+		if maxRowLines < 1 {
+			maxRowLines = 1
+		}
+		l.start, l.end, l.showUp, l.showDown = scrollWindow(b.actionMenu.cursor, len(items), maxRowLines)
+	}
+	if l.showUp {
+		l.firstRowLine++
+	}
+	return l
+}
+
 // viewActionMenuModal renders the action menu: a title, the rows windowed
 // around the cursor (a label on the left, its bound key right-aligned, a rule
 // for a group separator) and the hint bar. Rows are measured in cells against
 // the modal's content width and the label is truncated before the key, so a
 // narrow terminal loses label text, never the key or the box border.
 func (b Board) viewActionMenuModal() string {
-	modalWidth := b.modalWidth(actionMenuModalWidth)
+	content, modalWidth := b.actionMenuContent()
+	return b.renderModal(content, modalWidth)
+}
+
+// actionMenuContent builds the menu's modal content and the width it is
+// rendered at, shared by the view and the tap handler's box measurement.
+func (b Board) actionMenuContent() (content string, modalWidth int) {
+	modalWidth = b.modalWidth(actionMenuModalWidth)
 	contentWidth := modalContentWidth(modalWidth)
 
 	items := b.actionMenu.items
-	start, end, showUp, showDown := 0, len(items), false, false
-	if b.Height > 0 {
-		maxRowLines := b.Height - actionMenuChromeLines
-		if maxRowLines < 1 {
-			maxRowLines = 1
-		}
-		start, end, showUp, showDown = scrollWindow(b.actionMenu.cursor, len(items), maxRowLines)
-	}
+	layout := b.actionMenuRows()
+	start, end, showUp, showDown := layout.start, layout.end, layout.showUp, layout.showDown
 
 	lines := []string{"Actions", ""}
 	if showUp {
@@ -1918,7 +1968,7 @@ func (b Board) viewActionMenuModal() string {
 
 	lines = append(lines, "")
 	lines = append(lines, NewStatusBar(b.actionMenuHints()).View(contentWidth, 0, 0))
-	return b.renderModal(strings.Join(lines, "\n"), modalWidth)
+	return strings.Join(lines, "\n"), modalWidth
 }
 
 // scrollWindow computes the visible [start, end) row range for a
