@@ -2,6 +2,7 @@ package main
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 )
 
 func (b Board) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -108,17 +109,42 @@ func (b Board) handlePRPickerWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return b, nil
 }
 
-func (b Board) handleMouseScroll(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	innerWidth := b.Width - 2
-	leftTotal := innerWidth * 2 / 5
+// pane names the screen region a mouse event lands in.
+type pane int
 
-	// The compact layout shows one pane at a time, so the screen decides, not x.
-	onList := msg.X <= leftTotal
+const (
+	paneNone pane = iota
+	paneList
+	paneDetail
+)
+
+// paneAt is the one place the pane geometry lives, so wheel and click hit
+// testing never keep a private copy of it. The compact layout shows one pane
+// at a time, so the screen decides (compactShowsDetail), not x, and only the
+// body rows belong to it. The two-pane layout splits at the left panel's 2/5
+// width and, as before, treats every row as part of its pane.
+func (b Board) paneAt(x, y int) pane {
 	if b.compact() {
-		onList = !b.compactShowsDetail()
+		rows := b.compactRows()
+		switch {
+		case y < rows.bodyY || y >= rows.bodyY+rows.bodyH:
+			return paneNone
+		case b.compactShowsDetail():
+			return paneDetail
+		}
+		return paneList
 	}
+	if x <= (b.Width-2)*2/5 {
+		return paneList
+	}
+	return paneDetail
+}
 
-	if onList {
+func (b Board) handleMouseScroll(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	switch b.paneAt(msg.X, msg.Y) {
+	case paneNone:
+		return b, nil
+	case paneList:
 		// Left panel: scroll card list by moving cursor (like j/k).
 		col := &b.Columns[b.ActiveTab]
 		if len(col.Cards) == 0 {
@@ -138,7 +164,7 @@ func (b Board) handleMouseScroll(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 		b.onCursorMoved()
-	} else {
+	case paneDetail:
 		// Right panel: scroll detail body.
 		if msg.Button == tea.MouseButtonWheelDown {
 			b.scrollDetailDown()
@@ -152,10 +178,8 @@ func (b Board) handleMouseScroll(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 }
 
 func (b Board) handleMouseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	// The compact layout has none of the two-pane hit zones below; taps are
-	// ignored there rather than landing on the wrong target.
 	if b.compact() {
-		return b, nil
+		return b.handleCompactClick(msg)
 	}
 
 	// Row 0 = border title bar (tab labels).
@@ -163,14 +187,61 @@ func (b Board) handleMouseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return b.handleTabClick(msg)
 	}
 
-	// Left panel card click.
-	innerWidth := b.Width - 2
-	leftTotal := innerWidth * 2 / 5
-	if msg.X <= leftTotal {
-		return b.handleCardClick(msg)
+	// Left panel card click: content starts at Y=2 (row 0 = outer border
+	// title, row 1 = panel top border).
+	if b.paneAt(msg.X, msg.Y) == paneList {
+		return b.handleCardClick(msg, 2, false)
 	}
 
 	return b, nil
+}
+
+func inZone(z tabZone, x int) bool {
+	return x >= z.start && x < z.start+z.width
+}
+
+// handleCompactClick resolves a tap on the single-pane compact layout against
+// the geometry its renderer used (compactRows, compactHeader, compactActionBar):
+// the header's outer thirds switch column, a card row opens that card, a bar
+// button dispatches its binding, and everything else is inert. Header and bar
+// taps cancel any pending key sequence, as a cursor move already does.
+func (b Board) handleCompactClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	rows := b.compactRows()
+	mode := keymap.ModeNormal
+	if b.compactShowsDetail() {
+		mode = keymap.ModeDetail
+	}
+	switch {
+	case msg.Y == rows.headerY && len(b.Columns) > 0:
+		_, zones := b.compactHeader(b.Width)
+		id := keymap.CommandNavColumnNext
+		if inZone(zones.prev, msg.X) {
+			id = keymap.CommandNavColumnPrev
+		} else if !inZone(zones.next, msg.X) {
+			return b, nil
+		}
+		b.cancelPendingInput()
+		return b.dispatchBinding(mode, keymap.Binding{Kind: keymap.BindingCommand, Command: id}, false)
+	case msg.Y == rows.barY:
+		_, zones := b.compactActionBar(b.Width)
+		for _, z := range zones {
+			if inZone(z.tabZone, msg.X) {
+				b.cancelPendingInput()
+				return b.dispatchBinding(mode, z.binding, false)
+			}
+		}
+	case b.paneAt(msg.X, msg.Y) == paneList:
+		return b.handleCardClick(msg, rows.bodyY, true)
+	}
+	return b, nil
+}
+
+// cancelPendingInput drops a pending key sequence or reference prompt and
+// restores the focus hints, so a tap never leaves a stale which-key bar.
+func (b *Board) cancelPendingInput() {
+	b.clearPendingSeq()
+	b.clearPendingRefs()
+	b.restoreFocusHints()
 }
 
 func (b Board) handleTabClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -187,7 +258,13 @@ func (b Board) handleTabClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return b, nil
 }
 
-func (b Board) handleCardClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+// handleCardClick selects the card whose rendered rows cover msg.Y, and with
+// open also opens its detail (the compact layout, where selecting alone shows
+// nothing). startY is the panel's first content row. Only cards the list
+// renders in full are hittable: the walk stops where viewCardList does,
+// reserving the row of the "more below" indicator, so neither indicator row
+// maps to a card.
+func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Model, tea.Cmd) {
 	if len(b.Columns) == 0 || b.ActiveTab >= len(b.Columns) {
 		return b, nil
 	}
@@ -202,27 +279,34 @@ func (b Board) handleCardClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return b, nil
 	}
 
-	// Card content starts at Y=2 (row 0=outer border title, row 1=panel top border).
 	// Account for scroll offset and up-arrow indicator.
-	contentStartY := 2
+	panelHeight, leftContentWidth, _ := b.layoutDimensions()
+	currentY := startY
 	if col.ScrollOffset > 0 {
-		contentStartY++ // up-arrow indicator takes 1 row
+		currentY++ // up-arrow indicator takes 1 row
 	}
 
-	// Determine card widths for line count calculation.
-	_, leftContentWidth, _ := b.layoutDimensions()
 	columnNames := make([]string, len(b.Columns))
 	for i, c := range b.Columns {
 		columnNames[i] = c.Title
 	}
 
 	// Iterate through visible cards to find which card was clicked.
-	currentY := contentStartY
 	for i := col.ScrollOffset; i < len(cards); i++ {
 		lines := b.cardLineCount(cards[i], leftContentWidth, columnNames)
+		limit := startY + panelHeight
+		if i+1 < len(cards) {
+			limit-- // down-arrow indicator takes 1 row
+		}
+		if currentY+lines > limit {
+			break
+		}
 		if msg.Y >= currentY && msg.Y < currentY+lines {
 			col.Cursor = i
 			b.onCursorMoved()
+			if open {
+				return b.runNormalCommand(keymap.CommandNavDetailFocus)
+			}
 			return b, nil
 		}
 		currentY += lines

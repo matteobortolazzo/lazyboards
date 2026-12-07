@@ -1114,7 +1114,7 @@ When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux p
 - **List screen**: the card list at full width, with the status bar below.
 - **Detail screen**: `right` opens the selected card full screen; `left` or `esc` goes back to the list; `up`/`down` scroll the body; `tab`/`shift+tab` switch column and return to the list.
 - **Search** always shows the list, so the query and its live results stay visible; leaving search returns to where you were.
-- **Mouse**: the scroll wheel works as above (it follows whichever screen is showing); clicks are ignored in the compact layout.
+- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on and a terminal at least 16 rows tall, one extra row holds a bar of tappable buttons, each running the same command as its key and each shown only while that command is bound: `[Menu] [Search] [Filter] [Refresh] [Help]` on the list, `[Back] [Menu] [Edit] [Open]` on the detail screen. Buttons that do not fit the width are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the row.
 
 ## Using lazyboards on a phone
 
@@ -1158,7 +1158,7 @@ mouse: false
 - **Click** column tabs: switch columns
 - **Click** a card: select it
 
-In the [compact layout](#compact-layout) only the scroll wheel is active.
+In the [compact layout](#compact-layout) taps work as described there (header thirds, cards and the action bar) instead of tab and card clicks.
 
 ## Build from Source
 

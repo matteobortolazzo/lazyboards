@@ -1438,14 +1438,25 @@ type compactLayout struct {
 	barY    int // action bar row, -1 while the bar is hidden
 }
 
-// compactRows computes the compact row map: header, body, status bar, and a
-// blank bottom guard row (the same guard the two-pane layout keeps).
+// compactBarMinHeight is the shortest terminal that still shows the compact
+// action bar; below it the row goes back to the body.
+const compactBarMinHeight = 16
+
+// compactRows computes the compact row map: header, body, status bar, the
+// tappable action bar (only with mouse input on and room for it), and a blank
+// bottom guard row (the same guard the two-pane layout keeps).
 func (b Board) compactRows() compactLayout {
-	bodyH := b.Height - 3
-	if bodyH < 1 {
-		bodyH = 1
+	rows := compactLayout{headerY: 0, bodyY: 1, barY: -1}
+	reserved := 3
+	if b.mouseEnabled && b.Height >= compactBarMinHeight {
+		reserved = 4
 	}
-	return compactLayout{headerY: 0, bodyY: 1, bodyH: bodyH, statusY: 1 + bodyH, barY: -1}
+	rows.bodyH = max(1, b.Height-reserved)
+	rows.statusY = rows.bodyY + rows.bodyH
+	if reserved == 4 {
+		rows.barY = rows.statusY + 1
+	}
+	return rows
 }
 
 // layoutDimensions computes the panel layout dimensions.

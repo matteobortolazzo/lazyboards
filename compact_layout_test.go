@@ -371,15 +371,3 @@ func TestCompact_WheelFollowsVisibleScreen(t *testing.T) {
 		t.Errorf("wheel on the detail screen: scroll = %d cursor = %d, want 1 and 0", b.detailScrollOffset, b.Columns[0].Cursor)
 	}
 }
-
-func TestCompact_LeftClickChangesNothing(t *testing.T) {
-	b := newCompactTestBoard(t, 44, 24)
-	b.mouseEnabled = true
-	before := fmt.Sprintf("%d/%d/%v", b.ActiveTab, b.Columns[0].Cursor, b.detailFocused)
-	for _, pos := range []struct{ x, y int }{{0, 0}, {43, 0}, {22, 0}, {5, 1}, {5, 3}, {5, 6}} {
-		b = sendKey(t, b, tea.MouseMsg{X: pos.x, Y: pos.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-		if after := fmt.Sprintf("%d/%d/%v", b.ActiveTab, b.Columns[b.ActiveTab].Cursor, b.detailFocused); after != before {
-			t.Fatalf("click at %+v changed state %s -> %s", pos, before, after)
-		}
-	}
-}

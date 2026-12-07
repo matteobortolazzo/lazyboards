@@ -462,9 +462,93 @@ func (b Board) compactHeader(width int) (string, headerZones) {
 	return line, zones
 }
 
+// compactListBarSpecs and compactDetailBarSpecs curate the compact action bar's
+// buttons for the list and detail screens, in the same curated-label convention
+// as normalHintSpecs: the label is fixed, the command id decides whether the
+// button exists (it is bound) and what a tap dispatches.
+var compactListBarSpecs = []hintSpec{
+	{desc: "Menu", commands: []keymap.CommandID{keymap.CommandViewActionMenu}},
+	{desc: "Search", commands: []keymap.CommandID{keymap.CommandBoardSearch}},
+	{desc: "Filter", commands: []keymap.CommandID{keymap.CommandBoardFilter}},
+	{desc: "Refresh", commands: []keymap.CommandID{keymap.CommandBoardRefresh}},
+	{desc: "Help", commands: []keymap.CommandID{keymap.CommandHelp}},
+}
+
+var compactDetailBarSpecs = []hintSpec{
+	{desc: "Back", commands: []keymap.CommandID{keymap.CommandDetailBlur}},
+	{desc: "Menu", commands: []keymap.CommandID{keymap.CommandViewActionMenu}},
+	{desc: "Edit", commands: []keymap.CommandID{keymap.CommandCardEdit}},
+	{desc: "Open", commands: []keymap.CommandID{keymap.CommandCardOpenTicket}},
+}
+
+// barZone is one tappable action-bar button: its cells (brackets included) and
+// the binding a tap dispatches.
+type barZone struct {
+	tabZone
+	binding keymap.Binding
+}
+
+// compactActionBar renders the compact layout's tappable button row and returns
+// the zones it drew, so hit-testing and rendering share one source. A button
+// exists only when its command is bound (detail table first, then the normal
+// table, on the detail screen), so a tap can never be a no-op; buttons that do
+// not fit are dropped whole from the right. Outside normal mode taps are
+// ignored, so the row stays reserved but blank rather than advertise buttons
+// that do nothing.
+func (b Board) compactActionBar(width int) (string, []barZone) {
+	if b.compactRows().barY < 0 || b.mode != normalMode {
+		return "", nil
+	}
+	specs := compactListBarSpecs
+	if b.compactShowsDetail() {
+		specs = compactDetailBarSpecs
+	}
+	var sb strings.Builder
+	var zones []barZone
+	x := 0
+	for _, spec := range specs {
+		binding, ok := b.barBinding(spec.commands[0])
+		if !ok {
+			continue
+		}
+		label := "[" + spec.desc + "]"
+		gap := 0
+		if x > 0 {
+			gap = 1
+		}
+		w := lipgloss.Width(label)
+		if x+gap+w > width {
+			break
+		}
+		sb.WriteString(strings.Repeat(" ", gap) + hintKeyStyle.Render(label))
+		zones = append(zones, barZone{tabZone: tabZone{label: label, start: x + gap, width: w}, binding: binding})
+		x += gap + w
+	}
+	return sb.String(), zones
+}
+
+// barBinding finds the binding of command id in the active (column-overlaid)
+// tables the compact screen dispatches against: the detail table first, then
+// the normal table, on the detail screen; the normal table alone otherwise.
+func (b Board) barBinding(id keymap.CommandID) (keymap.Binding, bool) {
+	modes := []keymap.Mode{keymap.ModeNormal}
+	if b.compactShowsDetail() {
+		modes = []keymap.Mode{keymap.ModeDetail, keymap.ModeNormal}
+	}
+	for _, mode := range modes {
+		for _, e := range b.keys.Entries(mode, b.activeColumnTitle()) {
+			if e.Binding.Kind == keymap.BindingCommand && e.Binding.Command == id {
+				return e.Binding, true
+			}
+		}
+	}
+	return keymap.Binding{}, false
+}
+
 // viewCompact assembles the single-pane layout: header row, then the card list
-// or the card detail (compactShowsDetail), then the status bar. col is the
-// filter/search-adjusted active column View() already computed.
+// or the card detail (compactShowsDetail), then the status bar and, when the row
+// map reserves it, the action bar. col is the filter/search-adjusted active
+// column View() already computed.
 func (b Board) viewCompact(col Column, helpBar string) string {
 	rows := b.compactRows()
 	header, _ := b.compactHeader(b.Width)
@@ -475,7 +559,12 @@ func (b Board) viewCompact(col Column, helpBar string) string {
 	} else {
 		body = b.viewCardList(col, rows.bodyH, b.Width, plain)
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, header, body, helpBar)
+	parts := []string{header, body, helpBar}
+	if rows.barY >= 0 {
+		bar, _ := b.compactActionBar(b.Width)
+		parts = append(parts, bar)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, parts...)
 }
 
 // isHiddenLabel returns true if a label should be hidden from the colored dot display.
