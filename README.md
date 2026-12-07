@@ -669,6 +669,7 @@ config and want the old keys back.
 | `l` / `right` (→) | `nav.detail_focus` | Detail panel |
 | `j` / `down` (↓) | `nav.cursor_down` | Next card |
 | `k` / `up` (↑) | `nav.cursor_up` | Previous card |
+| `home` / `end` | `nav.cursor_first` / `nav.cursor_last` | First / last card (of the cards the active filter and search leave visible) |
 | `tab` | `nav.column_next` | Next column |
 | `shift+tab` | `nav.column_prev` | Previous column |
 | `1`-`9` | `nav.column_1` … `nav.column_9` | Jump to column |
@@ -688,6 +689,7 @@ Mode](#normal-mode).
 | `h` / `left` (←) / `esc` | `detail.blur` | Back to card list |
 | `j` / `down` (↓) | `detail.scroll_down` | Scroll body down |
 | `k` / `up` (↑) | `detail.scroll_up` | Scroll body up |
+| `pgdown` / `pgup` | `detail.page_down` / `detail.page_up` | Page the body down / up (one screen less a line; never past the last line) |
 | `tab` | `nav.column_next` | Next column |
 | `shift+tab` | `nav.column_prev` | Previous column |
 | `1`-`9` | `nav.column_1` … `nav.column_9` | Jump to column |
@@ -827,7 +829,7 @@ deleting it outright.
 
 | Key | Command | Action |
 |-----|---------|--------|
-| `y` | `close_confirm.confirm` | Confirm close |
+| `y` / `enter` | `close_confirm.confirm` | Confirm close (the prompt keeps showing `(y/n)`; closing is reversible on GitHub) |
 | `n` / `esc` | `close_confirm.cancel` | Cancel |
 
 ### Label Confirm
@@ -838,7 +840,7 @@ time; once every unknown label is resolved, the edit is applied.
 
 | Key | Command | Action |
 |-----|---------|--------|
-| `y` | `label_confirm.create` | Create this label, continue to the next unknown label (or apply the edit if none remain) |
+| `y` / `enter` | `label_confirm.create` | Create this label, continue to the next unknown label (or apply the edit if none remain) |
 | `n` / `esc` | `label_confirm.cancel` | Cancel the whole edit |
 
 ### Trust Config
@@ -1035,15 +1037,15 @@ Opened with `?` from normal mode or the detail panel.
 | Key | Command | Action |
 |-----|---------|--------|
 | `esc` / `?` | `help.close` | Close |
-| `j` / `down` (↓) | `help.scroll_down` | Scroll down |
-| `k` / `up` (↑) | `help.scroll_up` | Scroll up |
+| `j` / `down` (↓) / `pgdown` | `help.scroll_down` | Scroll down |
+| `k` / `up` (↑) / `pgup` | `help.scroll_up` | Scroll up |
 | `q` | `app.quit` | Quit |
 
 ### Error Mode
 
 | Key | Command | Action |
 |-----|---------|--------|
-| `r` | `error.retry` | Retry loading |
+| `r` / `enter` | `error.retry` | Retry loading |
 | `q` | `app.quit` | Quit |
 
 ### Keybinding migration

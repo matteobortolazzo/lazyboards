@@ -265,6 +265,12 @@ func (b Board) runNormalCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 		col := &b.Columns[b.ActiveTab]
 		col.Cursor = moveCursor(col.Cursor, len(b.visibleCards()), false)
 		b.onCursorMoved()
+	case keymap.CommandNavCursorFirst:
+		b.Columns[b.ActiveTab].Cursor = 0
+		b.onCursorMoved()
+	case keymap.CommandNavCursorLast:
+		b.Columns[b.ActiveTab].Cursor = clampCursorToLength(len(b.visibleCards())-1, len(b.visibleCards()))
+		b.onCursorMoved()
 	case keymap.CommandCardAssign:
 		if len(b.Columns) == 0 || b.ActiveTab >= len(b.Columns) {
 			return b, nil

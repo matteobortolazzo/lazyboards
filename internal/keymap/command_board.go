@@ -30,6 +30,8 @@ const (
 	CommandNavDetailFocus    CommandID = "nav.detail_focus"
 	CommandNavCursorDown     CommandID = "nav.cursor_down"
 	CommandNavCursorUp       CommandID = "nav.cursor_up"
+	CommandNavCursorFirst    CommandID = "nav.cursor_first"
+	CommandNavCursorLast     CommandID = "nav.cursor_last"
 	CommandNavColumnNext     CommandID = "nav.column_next"
 	CommandNavColumnPrev     CommandID = "nav.column_prev"
 	CommandNavColumn1        CommandID = "nav.column_1"
@@ -44,4 +46,6 @@ const (
 	CommandDetailBlur        CommandID = "detail.blur"
 	CommandDetailScrollDown  CommandID = "detail.scroll_down"
 	CommandDetailScrollUp    CommandID = "detail.scroll_up"
+	CommandDetailPageDown    CommandID = "detail.page_down"
+	CommandDetailPageUp      CommandID = "detail.page_up"
 )

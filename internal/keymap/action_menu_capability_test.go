@@ -74,3 +74,43 @@ func TestViewActionMenu_BoundToEnterInNormalAndDetail(t *testing.T) {
 		t.Errorf("FindCommand(%q) = %+v, %v, want a catalogued command with a Desc", CommandViewActionMenu, cmd, ok)
 	}
 }
+
+// TestKeyBarGapDefaults pins the key-bar-first default bindings (mobile compact
+// UI, 6/9): a phone key bar sends these named keys without a letter keyboard.
+func TestKeyBarGapDefaults(t *testing.T) {
+	cases := []struct {
+		mode Mode
+		key  string
+		want CommandID
+	}{
+		{ModeNormal, "home", CommandNavCursorFirst},
+		{ModeNormal, "end", CommandNavCursorLast},
+		{ModeDetail, "pgdown", CommandDetailPageDown},
+		{ModeDetail, "pgup", CommandDetailPageUp},
+		{ModeHelp, "pgdown", CommandHelpScrollDown},
+		{ModeHelp, "pgup", CommandHelpScrollUp},
+		{ModeError, "enter", CommandErrorRetry},
+		{ModeCloseConfirm, "enter", CommandCloseConfirmConfirm},
+		{ModeLabelConfirm, "enter", CommandLabelConfirmCreate},
+	}
+	for _, tc := range cases {
+		binding, ok := Defaults().Modes[tc.mode][tc.key]
+		if !ok || binding.Kind != BindingCommand || binding.Command != tc.want {
+			t.Errorf("%s default for %q = %+v, want a command binding to %q", tc.mode, tc.key, binding, tc.want)
+		}
+	}
+}
+
+// TestKeyBarGapCommands_CataloguedAndMenuHidden pins that the four new ids are
+// catalogued with a label, and that the action menu never lists them: they are
+// key-press navigation, like the cursor and scroll commands they extend.
+func TestKeyBarGapCommands_CataloguedAndMenuHidden(t *testing.T) {
+	for _, id := range []CommandID{CommandNavCursorFirst, CommandNavCursorLast, CommandDetailPageDown, CommandDetailPageUp} {
+		if cmd, ok := FindCommand(id); !ok || cmd.Desc == "" {
+			t.Errorf("FindCommand(%q) = %+v, %v, want a catalogued command with a Desc", id, cmd, ok)
+		}
+		if ShownInActionMenu(id) {
+			t.Errorf("ShownInActionMenu(%q) = true, want false", id)
+		}
+	}
+}

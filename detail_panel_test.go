@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 	"github.com/matteobortolazzo/lazyboards/internal/provider"
 	"github.com/muesli/termenv"
 )
@@ -1653,5 +1654,112 @@ func TestComposeDetailMarkdown_LabelsAndAssigneesSortedAlphabeticallyCaseInsensi
 	}
 	if assigneesLine != wantAssigneesLine {
 		t.Errorf("assignees line = %q, want %q", assigneesLine, wantAssigneesLine)
+	}
+}
+
+// --- Detail Panel Focus: Page (mobile key-bar gaps, 6/9) ---
+
+// scrollDetailToBottom presses j until the offset stops moving and returns the
+// offset the line-by-line scroll bound allows.
+func scrollDetailToBottom(t *testing.T, b Board) int {
+	t.Helper()
+	b = sendKey(t, b, keyMsg("l"))
+	for i := 0; i < 500; i++ {
+		b = sendKey(t, b, keyMsg("j"))
+	}
+	return b.detailScrollOffset
+}
+
+func TestDetailFocus_PageDown_ScrollsOnePageLessOneLine(t *testing.T) {
+	b := newBoardWithLongBody(t, 50)
+	panelHeight, _, _ := b.layoutDimensions()
+
+	b = sendKey(t, b, keyMsg("l"))
+	b = sendKey(t, b, arrowMsg(tea.KeyPgDown))
+
+	if want := panelHeight - 1; b.detailScrollOffset != want {
+		t.Errorf("detailScrollOffset = %d after pgdown, want %d (panel height %d less one line of overlap)", b.detailScrollOffset, want, panelHeight)
+	}
+}
+
+func TestDetailFocus_PageDownThenUp_ReturnsToTop(t *testing.T) {
+	b := newBoardWithLongBody(t, 50)
+
+	b = sendKey(t, b, keyMsg("l"))
+	b = sendKey(t, b, arrowMsg(tea.KeyPgDown))
+	if b.detailScrollOffset == 0 {
+		t.Fatal("precondition: pgdown should have scrolled")
+	}
+	b = sendKey(t, b, arrowMsg(tea.KeyPgUp))
+
+	if b.detailScrollOffset != 0 {
+		t.Errorf("detailScrollOffset = %d after pgdown then pgup, want 0", b.detailScrollOffset)
+	}
+}
+
+func TestDetailFocus_PageUp_ClampsAtZero(t *testing.T) {
+	b := newBoardWithLongBody(t, 50)
+
+	b = sendKey(t, b, keyMsg("l"))
+	b = sendKey(t, b, arrowMsg(tea.KeyPgUp))
+
+	if b.detailScrollOffset != 0 {
+		t.Errorf("detailScrollOffset = %d after pgup at the top, want 0", b.detailScrollOffset)
+	}
+}
+
+func TestDetailFocus_PageDown_StopsAtTheBoundLineScrollingUses(t *testing.T) {
+	b := newBoardWithLongBody(t, 50)
+	bottom := scrollDetailToBottom(t, b)
+	if bottom == 0 {
+		t.Fatal("precondition: the long body should be scrollable")
+	}
+
+	b = sendKey(t, b, keyMsg("l"))
+	for i := 0; i < 50; i++ {
+		b = sendKey(t, b, arrowMsg(tea.KeyPgDown))
+	}
+
+	if b.detailScrollOffset != bottom {
+		t.Errorf("detailScrollOffset = %d after paging past the end, want the line-scroll bound %d", b.detailScrollOffset, bottom)
+	}
+	if !strings.Contains(b.View(), "scroll line 50") {
+		t.Error("the last body line is not visible after paging to the end")
+	}
+}
+
+func TestDetailFocus_PageDown_ShortBodyIsNoOp(t *testing.T) {
+	b := newBoardWithBody(t, "Short body", "Other body")
+
+	b = sendKey(t, b, keyMsg("l"))
+	b = sendKey(t, b, arrowMsg(tea.KeyPgDown))
+
+	if b.detailScrollOffset != 0 {
+		t.Errorf("detailScrollOffset = %d after pgdown on a short body, want 0", b.detailScrollOffset)
+	}
+}
+
+func TestDetailFocus_PageKeys_RemapToF1F2AndUnbind(t *testing.T) {
+	b := newBoardWithLongBody(t, 50)
+	b = boardWithOverrideKeymap(t, b, map[keymap.Mode]keymap.Table{
+		keymap.ModeDetail: {
+			"pgdown": keymap.UnboundBinding(),
+			"f1":     keymap.CommandBinding(keymap.CommandDetailPageDown),
+			"f2":     keymap.CommandBinding(keymap.CommandDetailPageUp),
+		},
+	}, nil)
+
+	b = sendKey(t, b, keyMsg("l"))
+	b = sendKey(t, b, arrowMsg(tea.KeyPgDown))
+	if b.detailScrollOffset != 0 {
+		t.Errorf("detailScrollOffset = %d after the unbound pgdown, want 0", b.detailScrollOffset)
+	}
+	b = sendKey(t, b, arrowMsg(tea.KeyF1))
+	if b.detailScrollOffset == 0 {
+		t.Fatal("remapped f1 (detail.page_down) did not scroll")
+	}
+	b = sendKey(t, b, arrowMsg(tea.KeyF2))
+	if b.detailScrollOffset != 0 {
+		t.Errorf("detailScrollOffset = %d after remapped f2 (detail.page_up), want 0", b.detailScrollOffset)
 	}
 }

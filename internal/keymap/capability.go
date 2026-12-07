@@ -121,6 +121,8 @@ func DispatchableCommands(mode Mode) []CommandID {
 var menuHidden = map[CommandID]bool{
 	CommandNavCursorDown:    true,
 	CommandNavCursorUp:      true,
+	CommandNavCursorFirst:   true,
+	CommandNavCursorLast:    true,
 	CommandNavColumnNext:    true,
 	CommandNavColumnPrev:    true,
 	CommandNavColumn1:       true,
@@ -136,6 +138,8 @@ var menuHidden = map[CommandID]bool{
 	CommandDetailBlur:       true,
 	CommandDetailScrollDown: true,
 	CommandDetailScrollUp:   true,
+	CommandDetailPageDown:   true,
+	CommandDetailPageUp:     true,
 	CommandViewActionMenu:   true,
 }
 

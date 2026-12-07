@@ -363,8 +363,14 @@ func (b Board) helpHints() []Hint {
 	entries := b.panelEntries(keymap.ModeHelp)
 	var hints []Hint
 	hints = appendPanelHint(hints, panelHintKey(entries, keymap.CommandHelpClose), "Close")
-	hints = appendPanelHint(hints, panelHintKey(entries, keymap.CommandHelpScrollDown, keymap.CommandHelpScrollUp), "Scroll")
-	return hints
+	return append(hints, builtinHints(entries, helpScrollHintSpecs)...)
+}
+
+// helpScrollHintSpecs renders the Scroll hint through builtinHints' grouped
+// form (shortest bound key per command), so the page keys bound beside j/k for
+// a phone key bar stay silent aliases instead of replacing the j/k hint.
+var helpScrollHintSpecs = []hintSpec{
+	{desc: "Scroll", commands: []keymap.CommandID{keymap.CommandHelpScrollDown, keymap.CommandHelpScrollUp}, grouped: true},
 }
 
 // runHelpCommand runs the help-modal command id resolves to. Case bodies are
@@ -393,9 +399,11 @@ func (b Board) runHelpCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 
 // errorHintSpecs curates the error mode's status-bar hints -- Retry, Quit --
 // transcribed from the pre-#557 inline []Hint literal in update.go's
-// boardFetchErrorMsg handler.
+// boardFetchErrorMsg handler. Retry is grouped so it renders one hint for its
+// shortest key rather than one per bound key: enter is bound beside r for a
+// phone key bar and stays a silent alias.
 var errorHintSpecs = []hintSpec{
-	{desc: "Retry", commands: []keymap.CommandID{keymap.CommandErrorRetry}},
+	{desc: "Retry", commands: []keymap.CommandID{keymap.CommandErrorRetry}, grouped: true},
 	{desc: "Quit", commands: []keymap.CommandID{keymap.CommandQuit}},
 }
 

@@ -1933,10 +1933,10 @@ func TestKeymapPanels_UnbindWholeHintFamily_HintDisappearsCleanly(t *testing.T) 
 			removedDesc: "Close",
 		},
 		{
-			name: "help: j/down/k/up unbound removes Scroll",
+			name: "help: j/down/pgdown/k/up/pgup unbound removes Scroll",
 			modes: map[keymap.Mode]keymap.Table{keymap.ModeHelp: {
-				"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding(),
-				"k": keymap.UnboundBinding(), "up": keymap.UnboundBinding(),
+				"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding(), "pgdown": keymap.UnboundBinding(),
+				"k": keymap.UnboundBinding(), "up": keymap.UnboundBinding(), "pgup": keymap.UnboundBinding(),
 			}},
 			hints:       func(b Board) []Hint { return b.helpHints() },
 			removedDesc: "Scroll",
@@ -2056,7 +2056,7 @@ func TestKeymapPanels_Help_ScrollHint_SurvivesWithOneKeyDisappearsWithNone(t *te
 	// ScrollUp's remaining key ("k").
 	bOneUnbound := newLoadedTestBoard(t)
 	bOneUnbound = boardWithOverrideKeymap(t, bOneUnbound, map[keymap.Mode]keymap.Table{
-		keymap.ModeHelp: {"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding()},
+		keymap.ModeHelp: {"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding(), "pgdown": keymap.UnboundBinding()},
 	}, nil)
 
 	hints := bOneUnbound.helpHints()
@@ -2078,8 +2078,8 @@ func TestKeymapPanels_Help_ScrollHint_SurvivesWithOneKeyDisappearsWithNone(t *te
 	bBothUnbound := newLoadedTestBoard(t)
 	bBothUnbound = boardWithOverrideKeymap(t, bBothUnbound, map[keymap.Mode]keymap.Table{
 		keymap.ModeHelp: {
-			"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding(),
-			"k": keymap.UnboundBinding(), "up": keymap.UnboundBinding(),
+			"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding(), "pgdown": keymap.UnboundBinding(),
+			"k": keymap.UnboundBinding(), "up": keymap.UnboundBinding(), "pgup": keymap.UnboundBinding(),
 		},
 	}, nil)
 	for _, h := range bBothUnbound.helpHints() {
@@ -2101,8 +2101,8 @@ func TestKeymapPanels_Help_FullyUnboundKeymap_HintsSliceIsEmpty(t *testing.T) {
 	b = boardWithOverrideKeymap(t, b, map[keymap.Mode]keymap.Table{
 		keymap.ModeHelp: {
 			"esc": keymap.UnboundBinding(), "?": keymap.UnboundBinding(),
-			"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding(),
-			"k": keymap.UnboundBinding(), "up": keymap.UnboundBinding(),
+			"j": keymap.UnboundBinding(), "down": keymap.UnboundBinding(), "pgdown": keymap.UnboundBinding(),
+			"k": keymap.UnboundBinding(), "up": keymap.UnboundBinding(), "pgup": keymap.UnboundBinding(),
 		},
 	}, nil)
 
@@ -2636,5 +2636,63 @@ func TestKeymapPanels_GitMenuScope_EmptyItemsOrCursorOutOfRange_RunIsNoOp(t *tes
 				t.Errorf("expected no executor calls, got RunShellCalls=%v OpenURLCalls=%v", fe.RunShellCalls, fe.OpenURLCalls)
 			}
 		})
+	}
+}
+
+// --- Error mode: enter retries (mobile key-bar gaps, 6/9) ---
+
+func TestKeymapPanels_Error_EnterRetriesAndKeepsRetryHintOnR(t *testing.T) {
+	b := enterErrorMode(t, newTestBoard(t))
+
+	binding, ok := b.panelBinding(keymap.ModeError, arrowMsg(tea.KeyEnter))
+	if !ok || binding.Kind != keymap.BindingCommand || binding.Command != keymap.CommandErrorRetry {
+		t.Fatalf("panelBinding(ModeError, enter) = %+v (found %v), want command %v", binding, ok, keymap.CommandErrorRetry)
+	}
+
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	retried, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if retried.mode != loadingMode {
+		t.Errorf("mode = %v after enter in errorMode, want loadingMode", retried.mode)
+	}
+	if cmd == nil {
+		t.Error("enter in errorMode should return the spinner tick + fetch Cmd")
+	}
+	if retried.loadErr != "" {
+		t.Errorf("loadErr = %q after retry, want empty", retried.loadErr)
+	}
+
+	// The hint bar keeps teaching the shortest key; the alias stays silent.
+	assertHintsEqual(t, b.errorHints(), errorModalHintsDefault)
+}
+
+func TestKeymapPanels_Error_UnbindEnterAndRemapRetryToF2(t *testing.T) {
+	b := boardWithOverrideKeymap(t, newTestBoard(t), map[keymap.Mode]keymap.Table{
+		keymap.ModeError: {
+			"enter": keymap.UnboundBinding(),
+			"r":     keymap.UnboundBinding(),
+			"f2":    keymap.CommandBinding(keymap.CommandErrorRetry),
+		},
+	}, nil)
+	b = enterErrorMode(t, b)
+
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	afterEnter, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if afterEnter.mode != errorMode || cmd != nil {
+		t.Errorf("unbound enter: mode = %v, cmd nil = %v; want unchanged errorMode and no Cmd", afterEnter.mode, cmd == nil)
+	}
+
+	m, cmd = b.Update(arrowMsg(tea.KeyF2))
+	afterF2, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if afterF2.mode != loadingMode || cmd == nil {
+		t.Errorf("remapped f2: mode = %v, cmd nil = %v; want loadingMode and the fetch Cmd", afterF2.mode, cmd == nil)
 	}
 }
