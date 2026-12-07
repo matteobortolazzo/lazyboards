@@ -276,12 +276,12 @@ token.
 accepted and fully validated at load time with no observable runtime effect
 until #644 wires up the mode's dispatch seam.
 
-`action_menu` (mobile compact UI, 3/9) is cataloged ahead of its wiring the
-same way: its command ids, default table and capabilities are validated at
-load time, but nothing in package `main` opens the menu yet, so
-`keymaps: action_menu: {...}` has no observable runtime effect until the
-follow-up PR adds the `view.action_menu` opener and its dispatch seam. It is
-a command-only, single-key surface (no inline actions, no key sequences).
+`action_menu` (mobile compact UI) is opened by `view.action_menu` (default
+`enter` in the normal and detail tables) and dispatched through
+`keymap_panels.go`'s `runActionMenuCommand`. It is a command-only, single-key
+surface (no inline actions, no key sequences): its rows are derived from the
+origin mode's table and run through the same `dispatchBinding` leaf a key
+press uses.
 
 `filter` gained the `filter.clear_all` command id (#653): the picker is now
 stateful multi-select (`filter.select`/`filter.clear_all` toggle entries
