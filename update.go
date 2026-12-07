@@ -434,6 +434,7 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		b.Width = msg.Width
 		b.Height = msg.Height
+		b.syncModalInputWidths()
 		var cmd tea.Cmd
 		if b.mode == createMode {
 			b.recalcCreateInputs()

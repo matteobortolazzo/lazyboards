@@ -1448,7 +1448,7 @@ func (b Board) viewCreateModal() string {
 }
 
 func (b Board) viewConfigModal() string {
-	modalWidth := 40
+	modalWidth := b.modalWidth(configModalWidth)
 	var errLine string
 	if b.validationErr != "" {
 		errLine = "\n" + lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render(b.validationErr)
@@ -1473,7 +1473,7 @@ func (b Board) viewPRPickerModal() string {
 	card := col.Cards[col.Cursor]
 	pr := card.LinkedPRs[b.prPickerIndex]
 
-	modalWidth := 50
+	modalWidth := b.modalWidth(50)
 	status := prStatus(pr)
 	var prPrefix string
 	if symbol := prStatusSymbol(status); symbol != "" {
@@ -1500,7 +1500,7 @@ func (b Board) viewPRPickerModal() string {
 }
 
 func (b Board) viewHelpModal() string {
-	modalWidth := 60
+	modalWidth := b.modalWidth(60)
 	content := b.buildHelpContent()
 	contentLines := strings.Split(content, "\n")
 
@@ -1659,7 +1659,7 @@ func (b Board) filterTabLines(width int) []string {
 const filterModalWidth = 62
 
 func (b Board) viewFilterModal() string {
-	modalWidth := filterModalWidth
+	modalWidth := b.modalWidth(filterModalWidth)
 	contentWidth := modalContentWidth(modalWidth)
 
 	var lines []string
@@ -1727,7 +1727,7 @@ func (b Board) viewFilterModal() string {
 }
 
 func (b Board) viewAssignModal() string {
-	modalWidth := 50
+	modalWidth := b.modalWidth(50)
 
 	var lines []string
 	lines = append(lines, "Assign")
@@ -1738,35 +1738,35 @@ func (b Board) viewAssignModal() string {
 		if item.isAssigned {
 			prefix = "* "
 		}
-		display := prefix + sanitizeSingleLine(item.login)
+		display := truncateCell(prefix+sanitizeSingleLine(item.login), modalContentWidth(modalWidth))
 		display = selectedRowStyle(display, i == b.assign.cursor)
 		lines = append(lines, display)
 	}
 
 	lines = append(lines, "")
 	assignHints := NewStatusBar(b.assignHints())
-	lines = append(lines, assignHints.View(modalWidth, 0, 0))
+	lines = append(lines, assignHints.View(modalContentWidth(modalWidth), 0, 0))
 
 	modalContent := strings.Join(lines, "\n")
 	return b.renderModal(modalContent, modalWidth)
 }
 
 func (b Board) viewGitPanelModal() string {
-	modalWidth := 50
+	modalWidth := b.modalWidth(50)
 
 	var lines []string
 	lines = append(lines, "Git Menu")
 	lines = append(lines, "")
 
 	for i, item := range b.gitPanel.items {
-		display := "  " + item.key + "  " + sanitizeSingleLine(item.name)
+		display := truncateCell("  "+item.key+"  "+sanitizeSingleLine(item.name), modalContentWidth(modalWidth))
 		display = selectedRowStyle(display, i == b.gitPanel.cursor)
 		lines = append(lines, display)
 	}
 
 	lines = append(lines, "")
 	gitPanelHintsBar := NewStatusBar(b.gitPanelHints())
-	lines = append(lines, gitPanelHintsBar.View(modalWidth, 0, 0))
+	lines = append(lines, gitPanelHintsBar.View(modalContentWidth(modalWidth), 0, 0))
 
 	modalContent := strings.Join(lines, "\n")
 	return b.renderModal(modalContent, modalWidth)
@@ -1816,7 +1816,7 @@ func scrollWindow(cursor, total, maxRowLines int) (start, end int, showUp, showD
 // the fallback is kept with an explicit degraded-view note; each empty-list
 // state gets its own message.
 func (b Board) viewPRListModal() string {
-	modalWidth := 60
+	modalWidth := b.modalWidth(60)
 
 	var lines []string
 	lines = append(lines, "Open Pull Requests")
@@ -1880,8 +1880,8 @@ func (b Board) viewPRListModal() string {
 
 // milestoneModalWidth is the fixed total width of the Milestones modal
 // (view.go:1036's renderModal Padding(1, 2) subtracts 4 for content =
-// 72-cell content width). The plan deliberately does not clamp this to
-// narrow terminals (no narrow-terminal width clamping in scope).
+// 72-cell content width). It is the preferred width: Board.modalWidth clamps
+// it to a narrower terminal, and milestoneColumnsFor drops columns to fit.
 const milestoneModalWidth = 76
 
 // Fixed-width columns of a milestone row, in cells (see the plan's column
@@ -1898,6 +1898,44 @@ const (
 	milestoneColumnGap = "  "
 )
 
+// configModalWidth and dispatchModalWidth are the preferred total widths of
+// the config and dispatch modals; NewBoard sizes the config repo input from
+// configRepoInputWidth.
+const (
+	configModalWidth     = 40
+	dispatchModalWidth   = 65
+	configRepoInputWidth = 40
+)
+
+// modalMinWidth is the narrowest a modal is ever clamped to.
+const modalMinWidth = 20
+
+// modalWidth clamps a modal's preferred total width to the terminal:
+// renderModal's rounded border adds 2 cells outside Width(). An unknown
+// terminal width (<= 0) leaves the preferred width alone.
+func (b Board) modalWidth(preferred int) int {
+	if b.Width > 0 && preferred > b.Width-2 {
+		preferred = b.Width - 2
+	}
+	if preferred < modalMinWidth {
+		preferred = modalMinWidth
+	}
+	return preferred
+}
+
+// syncModalInputWidths re-derives the widths of the text inputs that live in
+// a fixed-width modal from the live terminal width, so they never outgrow the
+// clamped box. The unclamped config input keeps its historical width.
+func (b *Board) syncModalInputWidths() {
+	filterContent := modalContentWidth(b.modalWidth(filterModalWidth))
+	b.filterQuery.Width = filterContent - lipgloss.Width(b.filterQuery.Prompt) - 1
+
+	b.config.repoInput.Width = configRepoInputWidth
+	if mw := b.modalWidth(configModalWidth); mw < configModalWidth {
+		b.config.repoInput.Width = modalContentWidth(mw) - lipgloss.Width(b.config.repoInput.Prompt) - 1
+	}
+}
+
 // modalContentWidth returns a modal's interior content width in cells: w is
 // the modal's total width passed to renderModal, which wraps content in a
 // box styled with Padding(1, 2) — 2 cells of horizontal padding on each
@@ -1909,13 +1947,45 @@ func modalContentWidth(w int) int {
 	return w - 4
 }
 
-// milestoneTitleWidth returns the elastic title column width for the fixed
-// 72-cell content area (milestoneModalWidth minus renderModal's 4-cell
-// padding overhead).
-func milestoneTitleWidth() int {
-	contentWidth := modalContentWidth(milestoneModalWidth)
-	fixed := milestoneBarWidth + milestonePctWidth + milestoneCountsWidth + milestoneDueWidth + 4*len(milestoneColumnGap)
-	return contentWidth - fixed
+// milestoneMinTitleWidth is the narrowest title column worth showing: when the
+// full row would leave the title fewer cells than this, the progress bar and
+// then the due date are dropped.
+const milestoneMinTitleWidth = 12
+
+// milestoneColumns is the set of columns a milestone row shows at a given
+// content width, plus the elastic title column's width. Every row of the
+// modal uses the same value.
+type milestoneColumns struct {
+	bar, due bool
+	title    int
+}
+
+// milestoneColumnsFor picks the columns for a content width: all of them when
+// the title keeps at least milestoneMinTitleWidth cells, else without the bar,
+// else without the bar and the due date. Percentage and counts always stay.
+func milestoneColumnsFor(contentWidth int) milestoneColumns {
+	titleFor := func(c milestoneColumns) int {
+		fixed := milestonePctWidth + milestoneCountsWidth
+		gaps := 2
+		if c.bar {
+			fixed += milestoneBarWidth
+			gaps++
+		}
+		if c.due {
+			fixed += milestoneDueWidth
+			gaps++
+		}
+		return contentWidth - fixed - gaps*len(milestoneColumnGap)
+	}
+	cols := milestoneColumns{bar: true, due: true}
+	if titleFor(cols) < milestoneMinTitleWidth {
+		cols.bar = false
+	}
+	if titleFor(cols) < milestoneMinTitleWidth {
+		cols.due = false
+	}
+	cols.title = titleFor(cols)
+	return cols
 }
 
 // viewMilestoneListModal renders the repo-wide Milestones modal (i): every
@@ -1926,8 +1996,8 @@ func milestoneTitleWidth() int {
 // state renders only the fixed "Couldn't load milestones" message, never the
 // raw/sanitized provider error text (see the plan's Resolved Decisions).
 func (b Board) viewMilestoneListModal() string {
-	modalWidth := milestoneModalWidth
-	titleWidth := milestoneTitleWidth()
+	modalWidth := b.modalWidth(milestoneModalWidth)
+	cols := milestoneColumnsFor(modalContentWidth(modalWidth))
 
 	var lines []string
 	lines = append(lines, "Milestones")
@@ -1961,24 +2031,28 @@ func (b Board) viewMilestoneListModal() string {
 			m := entries[i]
 			selected := i == b.milestoneList.cursor
 
-			title := truncateCell(sanitizeSingleLine(m.Title), titleWidth-3)
-			titleCell := padCell(title, titleWidth)
+			title := truncateCell(sanitizeSingleLine(m.Title), cols.title-3)
+			cells := []string{padCell(title, cols.title)}
 
-			bar := renderProgressBar(m.ProgressPercentage, milestoneBarWidth, !selected)
+			if cols.bar {
+				cells = append(cells, renderProgressBar(m.ProgressPercentage, milestoneBarWidth, !selected))
+			}
 
 			pct := int(math.Round(m.ProgressPercentage))
-			pctCell := padCell(fmt.Sprintf("%3d%%", pct), milestonePctWidth)
+			cells = append(cells, padCell(fmt.Sprintf("%3d%%", pct), milestonePctWidth))
 
 			total := m.ClosedIssueCount + m.OpenIssueCount
-			countsCell := padCell(fmt.Sprintf("%d/%d", m.ClosedIssueCount, total), milestoneCountsWidth)
+			cells = append(cells, padCell(fmt.Sprintf("%d/%d", m.ClosedIssueCount, total), milestoneCountsWidth))
 
-			due := "no due date"
-			if m.DueOn != nil {
-				due = m.DueOn.UTC().Format("2006-01-02")
+			if cols.due {
+				due := "no due date"
+				if m.DueOn != nil {
+					due = m.DueOn.UTC().Format("2006-01-02")
+				}
+				cells = append(cells, padCell(due, milestoneDueWidth))
 			}
-			dueCell := padCell(due, milestoneDueWidth)
 
-			display := strings.Join([]string{titleCell, bar, pctCell, countsCell, dueCell}, milestoneColumnGap)
+			display := strings.Join(cells, milestoneColumnGap)
 			display = selectedRowStyle(display, selected)
 			lines = append(lines, display)
 		}
@@ -2166,7 +2240,7 @@ func (b Board) viewTrustConfirmPrompt() string {
 // handleAgentListModeKey's empty-list guard
 // (docs/view-state-consistency.md).
 func (b Board) viewAgentListModal() string {
-	modalWidth := 60
+	modalWidth := b.modalWidth(60)
 
 	var lines []string
 	title := "Agents"
@@ -2252,7 +2326,7 @@ func (b Board) viewDispatchModal() string {
 	// but fits on one line at 65. Longer classified messages (e.g. the
 	// git-repo-not-resolvable case) may still wrap onto a second line, which
 	// is acceptable — this width targets the common case, not every case.
-	modalWidth := 65
+	modalWidth := b.modalWidth(dispatchModalWidth)
 
 	var lines []string
 	lines = append(lines, "Agent Dispatch")
@@ -2295,6 +2369,12 @@ func (b Board) viewDispatchModal() string {
 			// explainable; no scrolling, just a truncation notice past the
 			// cap (ticket #302).
 			const maxDecisionLines = 8
+			// A clamped modal wraps to its content width; an unclamped one
+			// keeps its historical wrap budget.
+			wrapWidth := dispatchModalWidth
+			if modalWidth < dispatchModalWidth {
+				wrapWidth = modalContentWidth(modalWidth)
+			}
 			shown := b.dispatch.lastLines
 			var moreCount int
 			if len(shown) > maxDecisionLines {
@@ -2302,7 +2382,7 @@ func (b Board) viewDispatchModal() string {
 				shown = shown[:maxDecisionLines]
 			}
 			for _, decisionLine := range shown {
-				lines = append(lines, wrapTitle(decisionLine, modalWidth, 0)...)
+				lines = append(lines, wrapTitle(decisionLine, wrapWidth, 0)...)
 			}
 			if moreCount > 0 {
 				lines = append(lines, fmt.Sprintf("… and %d more", moreCount))

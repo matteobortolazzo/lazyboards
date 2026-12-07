@@ -1105,7 +1105,7 @@ func NewBoard(p provider.BoardProvider, defaultActions map[string]config.Action,
 	ri := textinput.New()
 	ri.Placeholder = "owner/repo"
 	ri.CharLimit = 100
-	ri.Width = 40
+	ri.Width = configRepoInputWidth
 
 	si := textinput.New()
 	si.Placeholder = "Search..."
@@ -1188,6 +1188,7 @@ func (b *Board) enterConfigMode() {
 	b.config.focus = 0
 	b.validationErr = ""
 	b.config.repoInput.Blur()
+	b.syncModalInputWidths()
 
 	if b.repoOwner != "" && b.repoName != "" {
 		b.config.repoInput.SetValue(b.repoOwner + "/" + b.repoName)
@@ -1289,8 +1290,13 @@ func (b *Board) enterAgentListScoped(cardNumber int) {
 	b.statusBar.SetActionHints(hints)
 }
 
-// createModalWidth returns the modal width for the create-card dialog (60% of terminal width, min 20).
+// createModalWidth returns the modal width for the create-card dialog: 60% of
+// the terminal width (min 20) in the wide layout, the full clamped width in
+// the compact one, where 60% of a phone-sized terminal leaves no room to type.
 func (b Board) createModalWidth() int {
+	if b.compact() {
+		return b.modalWidth(b.Width)
+	}
 	w := b.Width * 60 / 100
 	if w < 20 {
 		w = 20
@@ -2248,6 +2254,7 @@ func (b *Board) clearFilterQuery() {
 // with an empty query.
 func (b *Board) openFilterPicker(groups []filterGroup) {
 	b.clearFilterQuery()
+	b.syncModalInputWidths()
 	b.filterGroups = groups
 	b.filterTab = 0
 	b.filterCursor = 0
