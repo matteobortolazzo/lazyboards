@@ -24,6 +24,7 @@ const (
 	CommandViewAgentList     CommandID = "view.agent_list"
 	CommandViewGitPanel      CommandID = "view.git_panel"
 	CommandViewDispatch      CommandID = "view.dispatch"
+	CommandViewActionMenu    CommandID = "view.action_menu"
 	CommandNavReference      CommandID = "nav.reference"
 	CommandNavAgent          CommandID = "nav.agent"
 	CommandNavDetailFocus    CommandID = "nav.detail_focus"

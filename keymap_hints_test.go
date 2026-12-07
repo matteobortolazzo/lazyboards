@@ -22,6 +22,7 @@ func TestKeymapHints_NormalMode_DefaultTableMatchesTodaysHints(t *testing.T) {
 	b := newLoadedTestBoard(t)
 
 	want := []Hint{
+		defaultMenuHint(t, keymap.ModeNormal),
 		{Key: "?", Desc: "Help"},
 		{Key: "n", Desc: "New"},
 		{Key: "e", Desc: "Edit"},
@@ -45,6 +46,7 @@ func TestKeymapHints_DetailMode_DefaultTableMatchesTodaysHints(t *testing.T) {
 	}
 
 	want := []Hint{
+		defaultMenuHint(t, keymap.ModeDetail),
 		{Key: "?", Desc: "Help"},
 		{Key: "e", Desc: "Edit"},
 		{Key: "j/k", Desc: "Scroll"},

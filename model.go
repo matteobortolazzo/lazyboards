@@ -196,6 +196,10 @@ const (
 	prListMode
 	milestoneListMode
 	agentListMode
+	// actionMenuMode is the action menu (mobile compact UI): a cursor list of
+	// the active keymap's built-in commands, opened by enter from the card list
+	// or the detail panel and run through dispatchBinding.
+	actionMenuMode
 )
 
 const (
@@ -715,6 +719,24 @@ type gitPanelState struct {
 	cursor int
 }
 
+// actionMenuItem is one row of the action menu. A separator row has an empty
+// label and a zero binding; every other row carries the binding dispatchBinding
+// runs when the row is chosen.
+type actionMenuItem struct {
+	label   string
+	key     string
+	binding keymap.Binding
+}
+
+// actionMenuState groups fields related to the action menu modal. origin is
+// the mode the menu was opened from (ModeNormal or ModeDetail): it picks the
+// dispatcher a chosen row runs through.
+type actionMenuState struct {
+	items  []actionMenuItem
+	cursor int
+	origin keymap.Mode
+}
+
 // prListEntry is one row in the global PR list: a linked PR together with the
 // card and column it belongs to, so rows stay disambiguated across the board.
 type prListEntry struct {
@@ -1006,6 +1028,7 @@ type Board struct {
 	// sysUsagePollInterval; tests shorten it.
 	sysPollInterval time.Duration
 	gitPanel        gitPanelState
+	actionMenu      actionMenuState
 	prList          prListState
 	milestoneList   milestoneListState
 	agentList       agentListState
@@ -1220,6 +1243,21 @@ func (b *Board) enterGitPanel() {
 	b.gitPanel = gitPanelState{items: b.gitPanelItemsFromKeymap(), cursor: 0}
 	b.mode = gitPanelMode
 	b.statusBar.SetActionHints(b.gitPanelHints())
+}
+
+// enterActionMenu opens the action menu from origin (ModeNormal or
+// ModeDetail), mirroring enterGitPanel: build the rows, put the cursor on the
+// first non-separator row, set the mode and the menu's hint bar. With nothing
+// to list it shows a timed message instead and stays where it is.
+func (b *Board) enterActionMenu(origin keymap.Mode) tea.Cmd {
+	items := b.actionMenuItems(origin)
+	if len(items) == 0 {
+		return b.statusBar.SetTimedMessage("No actions available", StatusInfo, statusMessageDuration)
+	}
+	b.actionMenu = actionMenuState{items: items, cursor: 0, origin: origin}
+	b.mode = actionMenuMode
+	b.statusBar.SetActionHints(b.actionMenuHints())
+	return nil
 }
 
 // enterPRList opens the global PR list modal, which surveys every open PR in

@@ -143,6 +143,10 @@ func (b Board) View() string {
 		return b.viewGitPanelModal()
 	}
 
+	if b.mode == actionMenuMode {
+		return b.viewActionMenuModal()
+	}
+
 	if b.mode == prListMode {
 		return b.viewPRListModal()
 	}
@@ -1770,6 +1774,62 @@ func (b Board) viewGitPanelModal() string {
 
 	modalContent := strings.Join(lines, "\n")
 	return b.renderModal(modalContent, modalWidth)
+}
+
+// actionMenuModalWidth is the action menu's preferred total width;
+// Board.modalWidth clamps it to a narrower terminal.
+const actionMenuModalWidth = 50
+
+// actionMenuChromeLines is the menu's fixed vertical overhead: the border and
+// padding (4), the title and its blank line (2), and the blank line and hint
+// bar under the rows (2).
+const actionMenuChromeLines = 8
+
+// viewActionMenuModal renders the action menu: a title, the rows windowed
+// around the cursor (a label on the left, its bound key right-aligned, a rule
+// for a group separator) and the hint bar. Rows are measured in cells against
+// the modal's content width and the label is truncated before the key, so a
+// narrow terminal loses label text, never the key or the box border.
+func (b Board) viewActionMenuModal() string {
+	modalWidth := b.modalWidth(actionMenuModalWidth)
+	contentWidth := modalContentWidth(modalWidth)
+
+	items := b.actionMenu.items
+	start, end, showUp, showDown := 0, len(items), false, false
+	if b.Height > 0 {
+		maxRowLines := b.Height - actionMenuChromeLines
+		if maxRowLines < 1 {
+			maxRowLines = 1
+		}
+		start, end, showUp, showDown = scrollWindow(b.actionMenu.cursor, len(items), maxRowLines)
+	}
+
+	lines := []string{"Actions", ""}
+	if showUp {
+		lines = append(lines, helpStyle.Render("▲"))
+	}
+	for i := start; i < end; i++ {
+		item := items[i]
+		if item.label == "" {
+			lines = append(lines, mutedRowStyle.Render(strings.Repeat("─", contentWidth)))
+			continue
+		}
+		keyWidth := lipgloss.Width(item.key)
+		labelWidth := contentWidth - keyWidth
+		label := sanitizeSingleLine(item.label)
+		if keyWidth > 0 {
+			label = truncateCell(label, labelWidth-2)
+		}
+		row := padCell(label, labelWidth) + item.key
+		lines = append(lines, selectedRowStyle(padCell(row, contentWidth), i == b.actionMenu.cursor))
+	}
+	if showDown {
+		lines = append(lines, helpStyle.Render("▼"))
+	}
+
+	lines = append(lines, "")
+	lines = append(lines, NewStatusBar(b.actionMenuHints()).View(contentWidth, 0, 0))
+	return b.renderModal(strings.Join(lines, "\n"), modalWidth)
 }
 
 // scrollWindow computes the visible [start, end) row range for a

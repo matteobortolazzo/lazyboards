@@ -30,6 +30,7 @@ var boardCommands = []Command{
 	{CommandViewAgentList, "Agents (cenci)"},
 	{CommandViewGitPanel, "Git menu"},
 	{CommandViewDispatch, "Dispatch (cenci)"},
+	{CommandViewActionMenu, "Menu"},
 	{CommandNavReference, "Go to reference"},
 	{CommandNavAgent, "Go to agent (cenci)"},
 	{CommandNavDetailFocus, "Detail panel"},

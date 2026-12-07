@@ -40,6 +40,9 @@ func (b Board) handleMouseWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return b.handleAssignWheel(msg)
 	case gitPanelMode:
 		return b.handleGitPanelWheel(msg)
+	case actionMenuMode:
+		b.actionMenu.cursor = clampActionMenuCursor(b.actionMenu.items, b.actionMenu.cursor, msg.Button == tea.MouseButtonWheelDown)
+		return b, nil
 	case prPickerMode:
 		return b.handlePRPickerWheel(msg)
 	case filterMode, filterSearchMode:

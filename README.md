@@ -641,6 +641,7 @@ config and want the old keys back.
 
 | Key | Command | Action |
 |-----|---------|--------|
+| `enter` | `view.action_menu` | Menu: opens the [action menu](#action-menu), a list of the commands below you run with arrows and `enter` |
 | `?` | `app.help` | Help |
 | `q` | `app.quit` | Quit |
 | `ctrl+c` | — | Force quit (always active; cannot be rebound or unbound) |
@@ -680,6 +681,7 @@ Mode](#normal-mode).
 
 | Key | Command | Action |
 |-----|---------|--------|
+| `enter` | `view.action_menu` | Menu: opens the [action menu](#action-menu), which also offers every [normal-mode](#normal-mode) command from here |
 | `e` | `card.edit` | Edit card |
 | `h` / `left` (←) / `esc` | `detail.blur` | Back to card list |
 | `j` / `down` (↓) | `detail.scroll_down` | Scroll body down |
@@ -978,11 +980,25 @@ Opened with `G` from normal mode.
 
 ### Action Menu
 
-The registry surface for the upcoming action menu, a list of every command
-reachable from normal mode that you run with arrows and `enter`. Nothing opens
-it yet, so these bindings are validated and rebindable under
-`keymaps: action_menu:` but have no effect for now. Only built-in commands can
-be bound here (no inline actions, no key sequences).
+Opened with `enter` from the card list or the detail panel. It lists the
+built-in commands bound in the active keymap, so every letter-key and `g x`
+sequence command is reachable with only the arrow keys, `enter` and `esc`
+(useful on a phone or any keyboard-light terminal). Choosing a row runs that
+command exactly as pressing its key would; the right-hand column shows the key
+that does it.
+
+Rows come from the keymap, never from a fixed list: a label is the command's
+name, a rebound command shows its new key, and an unbound command has no row.
+They are grouped, with a rule between groups: commands that act on the
+selected card (hidden while no card is visible), then board and view commands,
+then app commands (help, configuration, quit). Navigation keys (cursor, column
+and scroll movement) are not listed, nor is the menu itself. Opened from the
+detail panel, the menu also offers every normal-mode command, preferring the
+detail-panel key when a command is bound in both. The Git menu row appears
+only inside a git repository.
+
+The bindings below are rebindable under `keymaps: action_menu:`. Only built-in
+commands can be bound here (no inline actions, no key sequences).
 
 | Key | Command | Action |
 |-----|---------|--------|

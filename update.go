@@ -427,6 +427,8 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return b.handleAgentListModeKey(msg)
 		case dispatchMode:
 			return b.handleDispatchModeKey(msg)
+		case actionMenuMode:
+			return b.handleActionMenuKey(msg)
 		default:
 			return b.handleNormalModeKey(msg)
 		}
@@ -1646,6 +1648,11 @@ func (b Board) runDetailCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 		b.mode = helpMode
 		b.statusBar.SetActionHints(b.helpHints())
 		return b, nil
+	case keymap.CommandViewActionMenu:
+		// Explicit case (not the runNormalCommand fall-through): the menu must
+		// remember it was opened from the detail panel.
+		cmd := b.enterActionMenu(keymap.ModeDetail)
+		return b, cmd
 	case keymap.CommandDetailBlur:
 		b.detailFocused = false
 		b.statusBar.SetActionHints(b.normalHints)

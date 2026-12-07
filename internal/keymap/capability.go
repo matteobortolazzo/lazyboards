@@ -114,6 +114,54 @@ func DispatchableCommands(mode Mode) []CommandID {
 	return out
 }
 
+// menuHidden lists the normal/detail commands the action menu never shows:
+// pure cursor/column/scroll navigation that only makes sense as a key press,
+// and the menu's own opener. It is a set of ids, not wording -- a row's label
+// is always FindCommand(id).Desc.
+var menuHidden = map[CommandID]bool{
+	CommandNavCursorDown:    true,
+	CommandNavCursorUp:      true,
+	CommandNavColumnNext:    true,
+	CommandNavColumnPrev:    true,
+	CommandNavColumn1:       true,
+	CommandNavColumn2:       true,
+	CommandNavColumn3:       true,
+	CommandNavColumn4:       true,
+	CommandNavColumn5:       true,
+	CommandNavColumn6:       true,
+	CommandNavColumn7:       true,
+	CommandNavColumn8:       true,
+	CommandNavColumn9:       true,
+	CommandNavDetailFocus:   true,
+	CommandDetailBlur:       true,
+	CommandDetailScrollDown: true,
+	CommandDetailScrollUp:   true,
+	CommandViewActionMenu:   true,
+}
+
+// ShownInActionMenu reports whether the action menu may list id.
+func ShownInActionMenu(id CommandID) bool {
+	return !menuHidden[id]
+}
+
+// cardCommands lists the commands that act on the selected card.
+var cardCommands = map[CommandID]bool{
+	CommandCardEdit:       true,
+	CommandCardOpenTicket: true,
+	CommandCardOpenPR:     true,
+	CommandCardClose:      true,
+	CommandCardDelete:     true,
+	CommandCardAssign:     true,
+	CommandNavReference:   true,
+	CommandNavAgent:       true,
+}
+
+// RequiresCard reports whether id acts on the selected card, so the action
+// menu hides it while no card is visible.
+func RequiresCard(id CommandID) bool {
+	return cardCommands[id]
+}
+
 // CommandDispatchable reports whether id is in mode's dispatchable-command
 // set, per commandModeIndex.
 func CommandDispatchable(mode Mode, id CommandID) bool {

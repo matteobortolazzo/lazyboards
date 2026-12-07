@@ -81,13 +81,10 @@ const (
 	// cenci windows).
 	ModeAgentList Mode = "agent_list"
 
-	// ModeActionMenu is the action menu (mobile compact UI, 3/9): a modal
-	// list of every command reachable from normal/detail mode, runnable with
-	// arrows + Enter so a keyboard-less client can reach every binding.
-	// Catalogued ahead of its runtime wiring (the opener, Board state,
-	// dispatch and view land in the next PR), following the trust_confirm
-	// precedent: until then nothing sets a Board's mode to action_menu, so
-	// the mode is validated and user-overridable but unreachable at runtime.
+	// ModeActionMenu is the action menu (mobile compact UI): a modal list of
+	// the commands reachable from normal/detail mode, runnable with arrows +
+	// Enter so a keyboard-less client can reach every binding. It is opened by
+	// view.action_menu (default "enter" in normal and detail mode).
 	// It is a command-panel surface like ModeGitPanel but, unlike it, never
 	// dispatches inline actions or key sequences: its table only holds
 	// BindingCommand entries and every row it lists dispatches through the

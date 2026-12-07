@@ -39,9 +39,8 @@ var dispatchDefaults = Table{
 	"n":     CommandBinding(CommandDispatchCancelLoop),
 }
 
-// actionMenuDefaults is the default ModeActionMenu table (mobile compact UI,
-// 3/9), cataloged ahead of its runtime wiring -- see mode.go's
-// ModeActionMenu doc comment. It mirrors gitPanelDefaults' navigation keys,
+// actionMenuDefaults is the default ModeActionMenu table (mobile compact UI)
+// -- see mode.go's ModeActionMenu doc comment. It mirrors gitPanelDefaults' navigation keys,
 // plus left as a second close key (the herdr key bar's cheap "back").
 var actionMenuDefaults = Table{
 	"esc":   CommandBinding(CommandActionMenuClose),
