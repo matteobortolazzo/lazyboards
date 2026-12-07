@@ -434,11 +434,12 @@ func (b Board) actionMenuHints() []Hint {
 }
 
 // actionMenuItems builds the menu rows for origin (ModeNormal or ModeDetail)
-// from the active keymap: every bound built-in command the menu shows
+// from the active keymap in four groups separated by a separator row, empty
+// groups omitted: the custom (inline) actions in hint-bar order
+// (actionMenuCustomRows), then every bound built-in command the menu shows
 // (keymap.ShownInActionMenu), labeled by its catalogue Desc and keyed by its
-// best bound sequence, in three groups -- card commands, board and view
-// commands, then app commands -- each in catalogue order and separated by a
-// separator row, empty groups omitted. From the detail panel the detail table
+// best bound sequence -- card commands, board and view commands, then app
+// commands, each in catalogue order. From the detail panel the detail table
 // is consulted first and the normal table second (the detail table binds few
 // commands, and the detail screen is where a phone user acts on a card), so a
 // command bound in both shows the detail key and runs through the detail
@@ -489,7 +490,7 @@ func (b Board) actionMenuItems(origin keymap.Mode) []actionMenuItem {
 	}
 
 	var items []actionMenuItem
-	for _, group := range [][]actionMenuItem{cardRows, boardRows, appRows} {
+	for _, group := range [][]actionMenuItem{b.actionMenuCustomRows(origin), cardRows, boardRows, appRows} {
 		if len(group) == 0 {
 			continue
 		}
@@ -499,6 +500,49 @@ func (b Board) actionMenuItems(origin keymap.Mode) []actionMenuItem {
 		items = append(items, group...)
 	}
 	return items
+}
+
+// actionMenuCustomRows builds the Custom actions group: the inline actions
+// reachable by key in origin's table and the active column, in the hint bar's
+// order (effectiveActionEntries, so a column overlay adds its own actions and
+// a column unbind removes a global one). From the detail panel the normal
+// table's inline actions follow, minus any whose sequence the detail table
+// already binds to anything -- the origin table wins on a conflict, and the
+// menu must not offer a binding the detail key press would not run.
+//
+// Scope gating is eligibleCandidates' dispatch-time predicate (a non-board
+// action needs a visible card, a pr action a linked PR on the selected one),
+// not the hint bar's raw-card-list check, so no row is a silent no-op when
+// the menu opens. A row's label is the action's sanitized Name; one that
+// sanitizes to nothing falls back to its key sequence, because an empty label
+// is how a separator row is told apart.
+func (b Board) actionMenuCustomRows(origin keymap.Mode) []actionMenuItem {
+	entries := b.effectiveActionEntries(origin)
+	if origin == keymap.ModeDetail {
+		taken := make(map[string]bool)
+		for _, e := range b.keys.Entries(origin, b.activeColumnTitle()) {
+			taken[e.Sequence] = true
+		}
+		for _, e := range b.effectiveActionEntries(keymap.ModeNormal) {
+			if !taken[e.Sequence] {
+				entries = append(entries, e)
+			}
+		}
+	}
+
+	cands := make([]keymap.Candidate, len(entries))
+	for i, e := range entries {
+		cands[i] = keymap.Candidate(e)
+	}
+	var rows []actionMenuItem
+	for _, c := range b.eligibleCandidates(cands) {
+		label := sanitizeSingleLine(c.Binding.Action.Name)
+		if label == "" {
+			label = c.Sequence
+		}
+		rows = append(rows, actionMenuItem{label: label, key: glyphOrKey(c.Sequence), binding: c.Binding})
+	}
+	return rows
 }
 
 // stepActionMenuCursor moves the cursor one row, wrapping at the ends and

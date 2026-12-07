@@ -339,6 +339,8 @@ Declare the same key under `keymaps.detail` to make it available while the [deta
 
 Press the key to execute the action on the selected card. Custom actions and their `Alt`-held [comment-mode](#comment-mode) overload work identically whether the card list or the [detail panel](#detail-panel) is focused.
 
+Every custom action is also a row in the [action menu](#action-menu) (`enter`), so it can be run with the arrow keys alone, including multi-key sequences. A menu row behaves exactly like the key press (scope, linked-PR handling, `terminal:`/`window:` and column-specific bindings all apply), except that there is no `Alt` modifier: a `{comment}` action runs without a comment.
+
 ### Key Sequences (Prefix Keys)
 
 When single keys run out — a monorepo where you want to run several projects from a PR, say — bind multi-key sequences, neovim-style. A key is a sequence when it names more than one key, space-separated; every key of the sequence, including the first, can be any letter or digit (uppercase or lowercase) — not just uppercase, since any key can bind a built-in command or an inline action, and built-in commands can participate in a sequence too, not just custom actions:
@@ -981,21 +983,26 @@ Opened with `G` from normal mode.
 ### Action Menu
 
 Opened with `enter` from the card list or the detail panel. It lists the
-built-in commands bound in the active keymap, so every letter-key and `g x`
-sequence command is reachable with only the arrow keys, `enter` and `esc`
-(useful on a phone or any keyboard-light terminal). Choosing a row runs that
-command exactly as pressing its key would; the right-hand column shows the key
-that does it.
+built-in commands and [custom actions](#custom-actions) bound in the active
+keymap, so every letter-key and `g x` sequence command is reachable with only
+the arrow keys, `enter` and `esc` (useful on a phone or any keyboard-light
+terminal). Choosing a row runs that command exactly as pressing its key would;
+the right-hand column shows the key that does it.
 
 Rows come from the keymap, never from a fixed list: a label is the command's
-name, a rebound command shows its new key, and an unbound command has no row.
-They are grouped, with a rule between groups: commands that act on the
-selected card (hidden while no card is visible), then board and view commands,
-then app commands (help, configuration, quit). Navigation keys (cursor, column
-and scroll movement) are not listed, nor is the menu itself. Opened from the
-detail panel, the menu also offers every normal-mode command, preferring the
-detail-panel key when a command is bound in both. The Git menu row appears
-only inside a git repository.
+name (or the action's `name`), a rebound command shows its new key, and an
+unbound command has no row. They are grouped, with a rule between groups:
+custom actions first (in the status bar's order, for the active column: a
+column's own bindings appear only there and a column unbind removes the global
+row), then commands that act on the selected card (hidden while no card is
+visible), then board and view commands, then app commands (help,
+configuration, quit). A custom action is listed only when its key would run it
+right now: a card-scope action needs a visible card and a `scope: pr` action a
+linked PR on the selected one. Navigation keys (cursor, column and scroll
+movement) are not listed, nor is the menu itself. Opened from the detail panel,
+the menu also offers every normal-mode command and custom action, preferring
+the detail-panel binding when a key sequence is bound in both. The Git menu row
+appears only inside a git repository.
 
 The bindings below are rebindable under `keymaps: action_menu:`. Only built-in
 commands can be bound here (no inline actions, no key sequences).
