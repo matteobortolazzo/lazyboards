@@ -41,6 +41,7 @@ Built with [BubbleTea](https://github.com/charmbracelet/bubbletea) and [lipgloss
 - [Custom Actions](#custom-actions)
 - [Keybindings](#keybindings)
   - [Keybinding migration](#keybinding-migration)
+- [Compact Layout](#compact-layout)
 - [Mouse Support](#mouse-support)
 - [Build from Source](#build-from-source)
 - [Releases](#releases)
@@ -1063,6 +1064,16 @@ keymaps:
 ```
 <!-- legacy-keymaps-restore:end -->
 
+## Compact Layout
+
+When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes.
+
+- **Header**: one row showing only the active column, `< In Progress (3)  2/4 >` (title, card count, position). While a filter or search is active the count takes the filtered form `(2/3) ●`, as in the tab bar.
+- **List screen**: the card list at full width, with the status bar below.
+- **Detail screen**: `right` opens the selected card full screen; `left` or `esc` goes back to the list; `up`/`down` scroll the body; `tab`/`shift+tab` switch column and return to the list.
+- **Search** always shows the list, so the query and its live results stay visible; leaving search returns to where you were.
+- **Mouse**: the scroll wheel works as above (it follows whichever screen is showing); clicks are ignored in the compact layout.
+
 ## Mouse Support
 
 Mouse support is enabled by default. Disable it in your config:
@@ -1076,6 +1087,8 @@ mouse: false
 - **Scroll wheel** in modals (PR list, milestones list, agents list, filter picker, assign picker, git menu, PR picker, help): move the row cursor up/down, clamped at the first/last item (does not wrap); the filter picker skips header rows, and the help modal scrolls its viewport instead
 - **Click** column tabs: switch columns
 - **Click** a card: select it
+
+In the [compact layout](#compact-layout) only the scroll wheel is active.
 
 ## Build from Source
 

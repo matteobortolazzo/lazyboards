@@ -63,20 +63,11 @@ func (b Board) View() string {
 		return ""
 	}
 
-	// Outer border consumes 2 chars width, 2 lines height.
+	// Outer border consumes 2 chars width, 2 lines height. The compact layout
+	// has no outer border.
 	innerWidth := b.Width - 2
-
-	// Panel dimensions.
-	panelHeight, leftContentWidth, rightContentWidth := b.layoutDimensions()
-
-	// Set panel border styles based on detail focus.
-	var leftStyle, rightStyle lipgloss.Style
-	if b.detailFocused {
-		leftStyle = leftPanelStyle.BorderForeground(lipgloss.Color("240"))
-		rightStyle = rightPanelStyle.BorderForeground(lipgloss.Color("15"))
-	} else {
-		leftStyle = leftPanelStyle
-		rightStyle = rightPanelStyle
+	if b.compact() {
+		innerWidth = b.Width
 	}
 
 	col := b.Columns[b.ActiveTab]
@@ -99,10 +90,6 @@ func (b Board) View() string {
 			ScrollOffset: col.ScrollOffset,
 		}
 	}
-	leftPanel := b.viewCardList(displayCol, panelHeight, leftContentWidth, leftStyle)
-	rightPanel := b.viewCardDetail(displayCol, rightContentWidth, panelHeight, rightStyle)
-
-	panels := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, rightPanel)
 
 	// Help bar. Session-scoped agent counts (all six statuses) and the
 	// repo-wide open-PR total render as an always-visible prefix.
@@ -123,9 +110,6 @@ func (b Board) View() string {
 		chrome := lipgloss.Width(fmt.Sprintf(closeConfirmPromptFmt, card.Number, "", suffix))
 		helpBar = fmt.Sprintf(closeConfirmPromptFmt, card.Number, fitQuotedTitle(card.Title, innerWidth, chrome), suffix)
 	}
-
-	// Assemble inner content.
-	inner := lipgloss.JoinVertical(lipgloss.Left, panels, helpBar)
 
 	if b.mode == createMode || b.mode == creatingMode {
 		return b.viewCreateModal()
@@ -175,6 +159,29 @@ func (b Board) View() string {
 		return b.viewDispatchModal()
 	}
 
+	if b.compact() {
+		return b.viewCompact(displayCol, helpBar)
+	}
+
+	// Panel dimensions.
+	panelHeight, leftContentWidth, rightContentWidth := b.layoutDimensions()
+
+	// Set panel border styles based on detail focus.
+	var leftStyle, rightStyle lipgloss.Style
+	if b.detailFocused {
+		leftStyle = leftPanelStyle.BorderForeground(lipgloss.Color("240"))
+		rightStyle = rightPanelStyle.BorderForeground(lipgloss.Color("15"))
+	} else {
+		leftStyle = leftPanelStyle
+		rightStyle = rightPanelStyle
+	}
+	leftPanel := b.viewCardList(displayCol, panelHeight, leftContentWidth, leftStyle)
+	rightPanel := b.viewCardDetail(displayCol, rightContentWidth, panelHeight, rightStyle)
+	panels := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, rightPanel)
+
+	// Assemble inner content.
+	inner := lipgloss.JoinVertical(lipgloss.Left, panels, helpBar)
+
 	// Render with normal outer border, then replace the top line with the border title.
 	rendered := outerStyle.Width(innerWidth).Render(inner)
 	borderTitle := buildBorderTitle(b.Columns, b.ActiveTab, b.Width, b.borderTitleCounts())
@@ -195,6 +202,16 @@ type tabZone struct {
 	label string
 	start int
 	width int
+}
+
+// columnCountSuffix is the count token after a column title, shared by the tab
+// bar and the compact header: "(filtered/total) ●" when fc[i] >= 0 (a filter or
+// search is active), "(total)" otherwise.
+func columnCountSuffix(fc []int, i, total int) string {
+	if fc != nil && i < len(fc) && fc[i] >= 0 {
+		return fmt.Sprintf("(%d/%d) ●", fc[i], total)
+	}
+	return fmt.Sprintf("(%d)", total)
 }
 
 // borderTitleZones runs the same progressive-truncation ladder buildBorderTitle
@@ -235,13 +252,8 @@ func borderTitleZones(columns []Column, totalWidth int, filteredCounts ...[]int)
 		return w
 	}
 
-	// countSuffix returns "(filtered/total) ●" when a filtered count is set,
-	// or "(total)" otherwise.
 	countSuffix := func(i int, total int) string {
-		if fc != nil && i < len(fc) && fc[i] >= 0 {
-			return fmt.Sprintf("(%d/%d) ●", fc[i], total)
-		}
-		return fmt.Sprintf("(%d)", total)
+		return columnCountSuffix(fc, i, total)
 	}
 
 	// Try 1: Full titles.
@@ -392,6 +404,74 @@ func (b *Board) borderTitleCounts() []int {
 		return fc
 	}
 	return nil
+}
+
+// headerZones are the compact header's tap targets: the outer thirds, because
+// a one-cell arrow is not a tappable target. Both are zero-width when there is
+// a single column. The middle third is inert.
+type headerZones struct{ prev, next tabZone }
+
+// compactHeader renders the compact layout's one-row column header,
+// "< <title> <count>  <i>/<n> >", centered between the arrows, and returns the
+// tap zones it implies. It measures and truncates in cells (never runes) and
+// degrades title -> count and position -> position only, so the position
+// survives the narrowest terminals. A single column has no arrows or position.
+func (b Board) compactHeader(width int) (string, headerZones) {
+	col := b.Columns[b.ActiveTab]
+	multi := len(b.Columns) > 1
+	count := columnCountSuffix(b.borderTitleCounts(), b.ActiveTab, len(col.Cards))
+	title := sanitizeSingleLine(col.Title)
+
+	inner, budget := width, width
+	tail := " " + count
+	pos := ""
+	var zones headerZones
+	if multi {
+		pos = fmt.Sprintf("%d/%d", b.ActiveTab+1, len(b.Columns))
+		tail += "  " + pos
+		inner = width - 2  // the arrows
+		budget = inner - 2 // a one-cell margin either side
+		zones = headerZones{
+			prev: tabZone{start: 0, width: width / 3},
+			next: tabZone{start: width - width/3, width: width / 3},
+		}
+	}
+
+	titlePart, rest := "", tail
+	switch tw := budget - lipgloss.Width(tail); {
+	case tw >= 1 && title != "":
+		titlePart = ansi.Truncate(title, tw, "…")
+	case lipgloss.Width(strings.TrimLeft(tail, " ")) <= budget:
+		rest = strings.TrimLeft(tail, " ")
+	case multi:
+		rest = pos
+	}
+	rest = truncateCell(rest, inner-lipgloss.Width(titlePart))
+
+	text := activeBorderTitleStyle.Render(titlePart) + inactiveBorderTitleStyle.Render(rest)
+	left := max(0, (inner-lipgloss.Width(titlePart)-lipgloss.Width(rest))/2)
+	right := max(0, inner-lipgloss.Width(titlePart)-lipgloss.Width(rest)-left)
+	line := strings.Repeat(" ", left) + text + strings.Repeat(" ", right)
+	if multi {
+		line = inactiveBorderTitleStyle.Render("<") + line + inactiveBorderTitleStyle.Render(">")
+	}
+	return line, zones
+}
+
+// viewCompact assembles the single-pane layout: header row, then the card list
+// or the card detail (compactShowsDetail), then the status bar. col is the
+// filter/search-adjusted active column View() already computed.
+func (b Board) viewCompact(col Column, helpBar string) string {
+	rows := b.compactRows()
+	header, _ := b.compactHeader(b.Width)
+	plain := lipgloss.NewStyle()
+	var body string
+	if b.compactShowsDetail() {
+		body = b.viewCardDetail(col, b.Width, rows.bodyH, plain)
+	} else {
+		body = b.viewCardList(col, rows.bodyH, b.Width, plain)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, header, body, helpBar)
 }
 
 // isHiddenLabel returns true if a label should be hidden from the colored dot display.

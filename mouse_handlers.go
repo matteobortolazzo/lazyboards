@@ -109,7 +109,13 @@ func (b Board) handleMouseScroll(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	innerWidth := b.Width - 2
 	leftTotal := innerWidth * 2 / 5
 
-	if msg.X <= leftTotal {
+	// The compact layout shows one pane at a time, so the screen decides, not x.
+	onList := msg.X <= leftTotal
+	if b.compact() {
+		onList = !b.compactShowsDetail()
+	}
+
+	if onList {
 		// Left panel: scroll card list by moving cursor (like j/k).
 		col := &b.Columns[b.ActiveTab]
 		if len(col.Cards) == 0 {
@@ -143,6 +149,12 @@ func (b Board) handleMouseScroll(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 }
 
 func (b Board) handleMouseClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	// The compact layout has none of the two-pane hit zones below; taps are
+	// ignored there rather than landing on the wrong target.
+	if b.compact() {
+		return b, nil
+	}
+
 	// Row 0 = border title bar (tab labels).
 	if msg.Y == 0 {
 		return b.handleTabClick(msg)

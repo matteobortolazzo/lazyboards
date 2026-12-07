@@ -971,6 +971,7 @@ type Board struct {
 	helpFromDetailFocused       bool
 	workingLabel                string
 	mouseEnabled                bool
+	layoutPref                  layoutPref
 	labelConfirm                labelConfirmState
 	closeConfirm                closeConfirmState
 	trustConfirm                trustConfirmState
@@ -1346,11 +1347,71 @@ func (b *Board) recalcCreateInputs() {
 	b.create.titleInput.SetHeight(visualLines)
 }
 
+// compactWidthThreshold is the terminal width below which the single-pane
+// compact layout replaces the two-pane one. Height never activates it.
+const compactWidthThreshold = 80
+
+// layoutPref is the user's layout preference. The zero value is layoutAuto, so
+// a Board that never sets it picks the layout from its width alone.
+type layoutPref int
+
+const (
+	layoutAuto layoutPref = iota
+	layoutCompact
+	layoutWide
+)
+
+// compact reports whether the single-pane compact layout is active. It is the
+// only place the activation rule lives: View, the mouse handlers and
+// layoutDimensions all ask it.
+func (b Board) compact() bool {
+	switch b.layoutPref {
+	case layoutCompact:
+		return true
+	case layoutWide:
+		return false
+	}
+	return b.Width > 0 && b.Width < compactWidthThreshold
+}
+
+// compactShowsDetail reports whether the compact layout renders the detail
+// pane instead of the card list. Search always shows the list: the search
+// input and its live results live in viewCardList. It is a render and
+// hit-test rule only and must never change b.detailFocused, which search keeps
+// true so leaving it returns to the detail screen.
+func (b Board) compactShowsDetail() bool {
+	return b.detailFocused && b.mode != searchMode
+}
+
+// compactLayout is the row map of the compact layout, shared by the renderer
+// and the hit-testing code so neither recomputes the geometry.
+type compactLayout struct {
+	headerY int // column header row, always 0
+	bodyY   int // first row of the card list or card detail, always 1
+	bodyH   int // body rows, at least 1
+	statusY int // status bar row
+	barY    int // action bar row, -1 while the bar is hidden
+}
+
+// compactRows computes the compact row map: header, body, status bar, and a
+// blank bottom guard row (the same guard the two-pane layout keeps).
+func (b Board) compactRows() compactLayout {
+	bodyH := b.Height - 3
+	if bodyH < 1 {
+		bodyH = 1
+	}
+	return compactLayout{headerY: 0, bodyY: 1, bodyH: bodyH, statusY: 1 + bodyH, barY: -1}
+}
+
 // layoutDimensions computes the panel layout dimensions.
 // panelHeight = terminal height - outer border (2) - help bar (1) - panel borders (2) - bottom row guard (1) = Height - 6.
 // leftContentWidth = left panel content area (40% of inner width, minus border).
 // rightContentWidth = right panel content area (remaining width, minus border).
+// In the compact layout both panes are borderless and full width.
 func (b Board) layoutDimensions() (panelHeight, leftContentWidth, rightContentWidth int) {
+	if b.compact() {
+		return b.compactRows().bodyH, b.Width, b.Width
+	}
 	innerWidth := b.Width - 2
 	leftTotal := innerWidth * 2 / 5
 	leftContentWidth = leftTotal - 2
