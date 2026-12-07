@@ -95,6 +95,17 @@ var modalBindingCases = []modalBindingCase{
 	{"git_panel/s", ModeGitPanel, "s", BindingAction, "", Action{Name: "Stash push", Type: "shell", Command: "git stash push", Scope: "board"}},
 	{"git_panel/S", ModeGitPanel, "S", BindingAction, "", Action{Name: "Stash pop", Type: "shell", Command: "git stash pop", Scope: "board"}},
 
+	// action_menu (mobile compact UI 3/9): cataloged ahead of its handler,
+	// so transcribed from the design spec's default table rather than a
+	// handleActionMenuKey that does not exist yet.
+	{"action_menu/esc", ModeActionMenu, "esc", BindingCommand, "action_menu.close", Action{}},
+	{"action_menu/left", ModeActionMenu, "left", BindingCommand, "action_menu.close", Action{}},
+	{"action_menu/enter", ModeActionMenu, "enter", BindingCommand, "action_menu.run", Action{}},
+	{"action_menu/j", ModeActionMenu, "j", BindingCommand, "action_menu.next", Action{}},
+	{"action_menu/down", ModeActionMenu, "down", BindingCommand, "action_menu.next", Action{}},
+	{"action_menu/k", ModeActionMenu, "k", BindingCommand, "action_menu.prev", Action{}},
+	{"action_menu/up", ModeActionMenu, "up", BindingCommand, "action_menu.prev", Action{}},
+
 	// dispatch (handleDispatchModeKey, mode_handlers.go); y/n resolve
 	// unconditionally at the keymap layer -- the confirmingLoop state gate
 	// stays in the handler (docs/view-state-consistency.md), not the table.

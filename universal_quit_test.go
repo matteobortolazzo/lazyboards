@@ -40,6 +40,16 @@ import (
 // (trustConfirmEntry, main.go) against a deliberately stale trust store,
 // then applies the result the same way main.go does, rather than a bare
 // b.mode assignment that would bypass that decision logic entirely.
+//
+// One documented exception remains: keymap.ModeActionMenu (mobile compact UI,
+// 3/9) is cataloged ahead of its runtime wiring -- package main has no
+// boardMode constant, opener or Update() case for it yet, so "the real way"
+// (opening it with a keypress) is not reachable, and a bare b.mode assignment
+// would route through the wrong dispatch table. actionMenuExemptFromUpdateMatrix
+// names it, and TestUniversalQuit_ActionMenu_DispatchesAppQuit proves the same
+// thing at the layer that exists today (b.panelBinding + b.universalDispatch,
+// the two calls the menu's key handler will make). The follow-up PR that wires
+// the mode removes both and adds a real matrix case.
 
 // newUniversalQuitConfig loads localYAML through the real config.Load
 // pipeline, failing the test on error.
@@ -383,8 +393,8 @@ func TestUniversalQuit_DispatchesInEveryMode(t *testing.T) {
 		}},
 	}
 
-	if len(cases) != len(keymap.Modes()) {
-		t.Fatalf("dispatch matrix has %d cases, want %d (one per keymap.Modes())", len(cases), len(keymap.Modes()))
+	if len(cases)+len(actionMenuExemptFromUpdateMatrix) != len(keymap.Modes()) {
+		t.Fatalf("dispatch matrix has %d cases (+%d documented exemptions), want %d (one per keymap.Modes())", len(cases), len(actionMenuExemptFromUpdateMatrix), len(keymap.Modes()))
 	}
 
 	for _, tc := range cases {
@@ -397,6 +407,32 @@ func TestUniversalQuit_DispatchesInEveryMode(t *testing.T) {
 			assertQuitCmd(t, tc.mode, cmd)
 		})
 	}
+}
+
+// actionMenuExemptFromUpdateMatrix names the one keymap.Modes() entry the
+// dispatch matrix above cannot include -- see this file's header comment.
+// TestUniversalQuit_ActionMenu_DispatchesAppQuit covers it instead.
+var actionMenuExemptFromUpdateMatrix = map[keymap.Mode]bool{
+	keymap.ModeActionMenu: true,
+}
+
+// TestUniversalQuit_ActionMenu_DispatchesAppQuit covers keymap.ModeActionMenu
+// at the registry seam: b.panelBinding resolves a user-bound app.quit against
+// the action_menu table, then b.universalDispatch recognizes it as a
+// universal command and returns tea.Quit -- independent of the b.mode/Update()
+// wiring the follow-up PR adds.
+func TestUniversalQuit_ActionMenu_DispatchesAppQuit(t *testing.T) {
+	b, _ := newUniversalQuitBoard(t, universalQuitKeymapYAML(keymap.ModeActionMenu), nil, nil)
+
+	binding, ok := b.panelBinding(keymap.ModeActionMenu, quitDispatchKey())
+	if !ok {
+		t.Fatalf("panelBinding(ModeActionMenu, ctrl+q) did not resolve, want the app.quit override to match")
+	}
+	cmd, handled := b.universalDispatch(binding)
+	if !handled {
+		t.Fatalf("universalDispatch(%+v) handled = false, want true (app.quit is a universal command)", binding)
+	}
+	assertQuitCmd(t, keymap.ModeActionMenu, cmd)
 }
 
 // --- #589 explicit risk-guard coverage (.claude/rules/testing.md) ---

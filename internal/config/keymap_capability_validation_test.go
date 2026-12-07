@@ -470,6 +470,7 @@ var capabilityCommandMatrix = []capabilityCommandCase{
 	// panel (defaults_panel.go)
 	{keymap.ModeGitPanel, "z", keymap.CommandGitPanelRun, keymap.CommandAssignToggle},
 	{keymap.ModeDispatch, "z", keymap.CommandDispatchOnce, keymap.CommandAgentListNext},
+	{keymap.ModeActionMenu, "z", keymap.CommandActionMenuRun, keymap.CommandGitPanelRun},
 
 	// modal (defaults_modal.go)
 	{keymap.ModePRList, "z", keymap.CommandPRListOpen, keymap.CommandAssignToggle},
@@ -596,6 +597,7 @@ var nonInlineActionModes = []keymap.Mode{
 	keymap.ModePRPicker,
 	keymap.ModeMilestoneList,
 	keymap.ModeAgentList,
+	keymap.ModeActionMenu,
 	keymap.ModeDispatch,
 	keymap.ModeHelp,
 	keymap.ModeError,

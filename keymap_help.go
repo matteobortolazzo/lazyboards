@@ -57,6 +57,7 @@ var helpModeSections = []helpModeSectionSpec{
 	{title: "Filter Search", mode: keymap.ModeFilterSearch},
 	{title: "Assign", mode: keymap.ModeAssign, openedBy: keymap.CommandCardAssign},
 	{title: "Git Menu", mode: keymap.ModeGitPanel, openedBy: keymap.CommandViewGitPanel},
+	{title: "Action Menu", mode: keymap.ModeActionMenu},
 	{title: "Dispatch (cenci)", mode: keymap.ModeDispatch, openedBy: keymap.CommandViewDispatch},
 	{title: "Label Confirm", mode: keymap.ModeLabelConfirm},
 	{title: "Trust Config", mode: keymap.ModeTrustConfirm},

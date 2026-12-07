@@ -39,9 +39,24 @@ var dispatchDefaults = Table{
 	"n":     CommandBinding(CommandDispatchCancelLoop),
 }
 
+// actionMenuDefaults is the default ModeActionMenu table (mobile compact UI,
+// 3/9), cataloged ahead of its runtime wiring -- see mode.go's
+// ModeActionMenu doc comment. It mirrors gitPanelDefaults' navigation keys,
+// plus left as a second close key (the herdr key bar's cheap "back").
+var actionMenuDefaults = Table{
+	"esc":   CommandBinding(CommandActionMenuClose),
+	"left":  CommandBinding(CommandActionMenuClose),
+	"enter": CommandBinding(CommandActionMenuRun),
+	"j":     CommandBinding(CommandActionMenuNext),
+	"down":  CommandBinding(CommandActionMenuNext),
+	"k":     CommandBinding(CommandActionMenuPrev),
+	"up":    CommandBinding(CommandActionMenuPrev),
+}
+
 // panelDefaultTables aggregates the git panel and dispatch default tables by
 // Mode. catalog.go merges this into the package-level defaultModeTables.
 var panelDefaultTables = map[Mode]Table{
-	ModeGitPanel: gitPanelDefaults,
-	ModeDispatch: dispatchDefaults,
+	ModeGitPanel:   gitPanelDefaults,
+	ModeActionMenu: actionMenuDefaults,
+	ModeDispatch:   dispatchDefaults,
 }

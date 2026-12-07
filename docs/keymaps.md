@@ -262,6 +262,7 @@ token.
 | `filter_search` | no | no | rejected | yes | no |
 | `assign` | no | no | allowed | yes | no |
 | `git_panel` | no | yes | allowed | yes | no |
+| `action_menu` | no | no | allowed | yes | no |
 | `dispatch` | no | no | allowed | yes | no |
 | `pr_list` | no | yes (scope: pr only, never inferred) | allowed | yes | no |
 | `milestone_list` | no | no | allowed | yes | no |
@@ -274,6 +275,13 @@ token.
 `Board`'s mode to `trust_confirm` yet, so `keymaps: trust_confirm: {...}` is
 accepted and fully validated at load time with no observable runtime effect
 until #644 wires up the mode's dispatch seam.
+
+`action_menu` (mobile compact UI, 3/9) is cataloged ahead of its wiring the
+same way: its command ids, default table and capabilities are validated at
+load time, but nothing in package `main` opens the menu yet, so
+`keymaps: action_menu: {...}` has no observable runtime effect until the
+follow-up PR adds the `view.action_menu` opener and its dispatch seam. It is
+a command-only, single-key surface (no inline actions, no key sequences).
 
 `filter` gained the `filter.clear_all` command id (#653): the picker is now
 stateful multi-select (`filter.select`/`filter.clear_all` toggle entries
