@@ -42,6 +42,7 @@ Built with [BubbleTea](https://github.com/charmbracelet/bubbletea) and [lipgloss
 - [Keybindings](#keybindings)
   - [Keybinding migration](#keybinding-migration)
 - [Compact Layout](#compact-layout)
+- [Using lazyboards on a phone](#using-lazyboards-on-a-phone)
 - [Mouse Support](#mouse-support)
 - [Build from Source](#build-from-source)
 - [Releases](#releases)
@@ -191,6 +192,7 @@ Place shared settings in `~/.config/lazyboards/config.yml` for options that appl
 | `cenci` | bool | `true` | Enable live agent status badges + status-bar counts (requires the cenci-watch daemon; silently off when absent) |
 | `update_check` | bool | `true` | Check for newer lazyboards releases on startup and show a sticky notice when one is available |
 | `system_usage` | bool | `true` | Show live host CPU and memory usage in the status bar (Linux only; see [System Usage Segment](#system-usage-segment)) |
+| `layout` | string | `auto` | `auto`, `compact` or `wide`: `auto` switches to the single-pane [compact layout](#compact-layout) below 80 columns; `compact` or `wide` force one layout at any width (local config over global; any other value is rejected at startup, naming the file) |
 | `sort_order` | string | `oldest` | Card sort direction by creation date: `oldest` or `newest` created first (board-wide; sets the starting direction, and `s` toggles it) |
 | `cleanup` | string | — | Default cleanup command applied to every column that doesn't set its own (see [Column Cleanup](#column-cleanup)) |
 | `columns` | list | `[New, Refined, Implementing]` | Column definitions (name, cleanup) |
@@ -1106,13 +1108,41 @@ keymaps:
 
 ## Compact Layout
 
-When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes.
+When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes. The `layout` config key overrides this (`layout: compact` always, `layout: wide` never; the default is `auto`).
 
 - **Header**: one row showing only the active column, `< In Progress (3)  2/4 >` (title, card count, position). While a filter or search is active the count takes the filtered form `(2/3) ●`, as in the tab bar.
 - **List screen**: the card list at full width, with the status bar below.
 - **Detail screen**: `right` opens the selected card full screen; `left` or `esc` goes back to the list; `up`/`down` scroll the body; `tab`/`shift+tab` switch column and return to the list.
 - **Search** always shows the list, so the query and its live results stay visible; leaving search returns to where you were.
 - **Mouse**: the scroll wheel works as above (it follows whichever screen is showing); clicks are ignored in the compact layout.
+
+## Using lazyboards on a phone
+
+lazyboards runs unchanged in a phone terminal client; the [compact layout](#compact-layout) takes over on narrow screens. A few tips:
+
+- **Give the terminal the phone's width.** With herdr mobile, enable *Resize Session* so the session's pty is resized to the phone's screen. Without it the pty keeps its desktop size and lazyboards lays out for that width, not the phone's. If a client cannot resize the pty, set `layout: compact` to force the single-pane layout whatever the width.
+- **Everything is reachable from the key bar** (arrows, Tab, Enter, Esc) without the on-screen keyboard:
+
+  | Goal | Keys |
+  |------|------|
+  | Move between cards | `Up` / `Down` |
+  | Switch column | `Tab` (wraps), `Shift+Tab` |
+  | Read a card | `Right`; `Up`/`Down` scroll, `PgUp`/`PgDn` page |
+  | Back to the list | `Left` or `Esc` |
+  | Any card or board command, any custom action | `Enter` to open the [action menu](#action-menu), `Up`/`Down`, `Enter` |
+  | Filter | `Enter`, pick *Filter*, then arrows / `Enter` / `Esc` inside the picker |
+  | Close a card | `Enter`, pick *Close card*, `Enter` to confirm or `Esc` to cancel |
+  | Retry after a load error | `Enter` |
+  | Leave any modal | `Esc` |
+
+  Typing (a new card, search, a comment, the delete confirmation) needs the on-screen keyboard.
+- **Taps are optional.** If your client forwards taps as mouse events, keep `mouse: true` (the default); every flow above also works without them. A client that does not forward taps can set `mouse: false`.
+- **Landscape shows more.** Rotating the phone to landscape gives roughly 90 to 110 columns, which uses the regular two-pane layout; set `layout: compact` to keep the single-pane screens there, or `layout: wide` to use two panes at any width.
+
+```yaml
+layout: auto   # auto | compact | wide
+mouse: true
+```
 
 ## Mouse Support
 

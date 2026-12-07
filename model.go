@@ -1396,7 +1396,8 @@ func (b *Board) recalcCreateInputs() {
 const compactWidthThreshold = 80
 
 // layoutPref is the user's layout preference. The zero value is layoutAuto, so
-// a Board that never sets it picks the layout from its width alone.
+// a Board that never sets it picks the layout from its width alone. main.go's
+// layoutPrefFor sets it from the layout: config key.
 type layoutPref int
 
 const (

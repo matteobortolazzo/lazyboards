@@ -227,6 +227,22 @@ func sysReaderFor(cfg config.Config, newReader func() sysstat.Reader) sysstat.Re
 	return newReader()
 }
 
+// layoutPrefFor is the single decision function mapping the loaded config's
+// layout: value to the board's layout preference (mobile compact UI). Load
+// already rejects anything but auto/compact/wide, so an unrecognized value can
+// only come from a directly built Config and fails safe to the width-driven
+// layout. main() assigns it to the main board only -- the first-launch board
+// shows a standalone config modal that never reaches the compact layout.
+func layoutPrefFor(cfg config.Config) layoutPref {
+	switch cfg.LayoutValue() {
+	case config.LayoutCompact:
+		return layoutCompact
+	case config.LayoutWide:
+		return layoutWide
+	}
+	return layoutAuto
+}
+
 func main() {
 	if versionRequested(os.Args) {
 		fmt.Printf("lazyboards %s\n", appVersion())
@@ -463,6 +479,9 @@ func main() {
 	// first-launch board above shows a standalone config modal with no status
 	// bar. nil when system_usage is off or the platform has no reader.
 	board.sysReader = sysReaderFor(cfg, sysstat.NewReader)
+
+	// Layout preference: auto (width-driven), or a forced compact/wide layout.
+	board.layoutPref = layoutPrefFor(cfg)
 
 	// Let a repo saved in the config modal retarget the board in place,
 	// instead of writing the file and refreshing the previous repository.

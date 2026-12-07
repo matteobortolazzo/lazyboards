@@ -102,6 +102,7 @@ type Config struct {
 	UpdateCheck      *bool          `yaml:"update_check,omitempty"`
 	SystemUsage      *bool          `yaml:"system_usage,omitempty"`
 	SortOrder        *string        `yaml:"sort_order,omitempty"`
+	Layout           *string        `yaml:"layout,omitempty"`
 	Keymaps          *Keymaps       `yaml:"keymaps,omitempty"`
 	// LocalHash is the content hash of the local config file Load() read
 	// (in "sha256:<hex>" form, see HashLocalConfig), or "" if no local file
@@ -136,6 +137,25 @@ func (c Config) SortNewestFirstValue() bool {
 		return DefaultSortOrder == SortOrderNewest
 	}
 	return *c.SortOrder == SortOrderNewest
+}
+
+// Layout preferences accepted by the layout config field. auto picks the
+// single-pane compact layout from the terminal width, compact and wide force
+// one layout whatever the width.
+const (
+	LayoutAuto    = "auto"
+	LayoutCompact = "compact"
+	LayoutWide    = "wide"
+)
+
+// LayoutValue returns the configured layout preference, or LayoutAuto when the
+// field is not set. Load() validates the value, so anything reaching here from
+// a loaded config is one of the three constants.
+func (c Config) LayoutValue() string {
+	if c.Layout == nil {
+		return LayoutAuto
+	}
+	return *c.Layout
 }
 
 // WorkingLabelValue returns the configured working label, or DefaultWorkingLabel if not set.
@@ -292,6 +312,9 @@ func Load(globalPath, localPath string, trust Trust) (Config, error) {
 		if err := stampOrderAndRejectLegacy(globalData, &cfg, globalPath); err != nil {
 			return Config{}, err
 		}
+		if err := validateLayout(cfg.Layout, globalPath); err != nil {
+			return Config{}, err
+		}
 	}
 
 	// Identity fields (provider, repo, project) only come from local config,
@@ -344,6 +367,9 @@ func Load(globalPath, localPath string, trust Trust) (Config, error) {
 			return Config{}, err
 		}
 		if err := stampOrderAndRejectLegacy(localData, &cfg, localPath); err != nil {
+			return Config{}, err
+		}
+		if err := validateLayout(cfg.Layout, localPath); err != nil {
 			return Config{}, err
 		}
 
@@ -686,6 +712,22 @@ func validateSortOrder(order *string) error {
 		return fmt.Errorf("sort_order must be %q or %q, got %q", SortOrderOldest, SortOrderNewest, *order)
 	}
 	return nil
+}
+
+// validateLayout rejects any layout value other than the three accepted
+// preferences. Like sort_order, a present-but-unrecognized value (including an
+// empty one) is a typo rather than a request for the default, so it fails
+// loudly. It runs right after each file is decoded so the error can name the
+// file that actually holds the value.
+func validateLayout(layout *string, path string) error {
+	if layout == nil {
+		return nil
+	}
+	switch *layout {
+	case LayoutAuto, LayoutCompact, LayoutWide:
+		return nil
+	}
+	return fmt.Errorf("%s: layout must be %q, %q or %q, got %q", path, LayoutAuto, LayoutCompact, LayoutWide, *layout)
 }
 
 // validateColumns checks that columns are valid and applies defaults if empty.
