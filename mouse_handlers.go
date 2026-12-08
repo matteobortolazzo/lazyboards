@@ -339,9 +339,11 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 
 	// Account for scroll offset and up-arrow indicator.
 	panelHeight, leftContentWidth, _ := b.layoutDimensions()
+	available := panelHeight
 	currentY := startY
 	if col.ScrollOffset > 0 {
 		currentY++ // up-arrow indicator takes 1 row
+		available--
 	}
 
 	columnNames := make([]string, len(b.Columns))
@@ -349,17 +351,16 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 		columnNames[i] = c.Title
 	}
 
-	// Iterate through visible cards to find which card was clicked.
-	for i := col.ScrollOffset; i < len(cards); i++ {
-		lines := b.cardLineCount(cards[i], leftContentWidth, columnNames)
-		limit := startY + panelHeight
-		if i+1 < len(cards) {
-			limit-- // down-arrow indicator takes 1 row
+	// Walk the cards viewCardList draws in full (visibleCardEnd is the shared
+	// arithmetic, including the down indicator's row). The blank rows between
+	// cards belong to no card, so a tap on one finds none.
+	heights := b.cardHeights(cards, leftContentWidth, columnNames)
+	end := b.visibleCardEnd(heights, col.ScrollOffset, available)
+	for i := col.ScrollOffset; i < end; i++ {
+		if i > col.ScrollOffset {
+			currentY += b.cardGap()
 		}
-		if currentY+lines > limit {
-			break
-		}
-		if msg.Y >= currentY && msg.Y < currentY+lines {
+		if msg.Y >= currentY && msg.Y < currentY+heights[i] {
 			col.Cursor = i
 			b.onCursorMoved()
 			if open {
@@ -367,7 +368,7 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 			}
 			return b, nil
 		}
-		currentY += lines
+		currentY += heights[i]
 	}
 
 	return b, nil

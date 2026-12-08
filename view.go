@@ -1012,9 +1012,19 @@ func (b Board) composeBlockedLine(named []Blocker, remainder int) string {
 // (BlockedByCount <= 0 -- the summary's open count is the display
 // authority, per AC1; a non-positive count, whether zero or a
 // malformed/negative value from a hostile or buggy GraphQL-compatible
-// host, renders no line). It is fitted to contentWidth-indentWidth via a
+// host, renders no line). Its text is blockedByText fitted to
+// contentWidth-indentWidth.
+func (b Board) blockedByLine(card Card, indentWidth, contentWidth int) string {
+	if card.BlockedByCount <= 0 {
+		return ""
+	}
+	return strings.Repeat(" ", indentWidth) + prBlockedStyle.Render(b.blockedByText(card, contentWidth-indentWidth))
+}
+
+// blockedByText is the plain (unstyled) blocked-by content fitted to budget
+// cells, or "" when card has no open blockers. It is fitted via a
 // descending-fit loop: starting from up to 3 named open blockers, it drops
-// one name at a time (rolling it into the "+N" remainder) until the line
+// one name at a time (rolling it into the "+N" remainder) until the text
 // fits the budget, degrading to "<glyph> +N" (bounded by construction) when
 // nothing else fits -- that degenerate form is itself truncated via
 // truncateCell so it can never exceed budget either, since it is otherwise
@@ -1023,9 +1033,11 @@ func (b Board) composeBlockedLine(named []Blocker, remainder int) string {
 // consumes the width) skips the fit loop entirely and falls straight to the
 // bounded degenerate form -- never the unbounded up-to-3-named form, which
 // could carry arbitrarily long untrusted owner/repo#N labels with no width
-// bound at all. Fitting changes line content only, never line count -- the
-// line always occupies exactly one physical row.
-func (b Board) blockedByLine(card Card, indentWidth, contentWidth int) string {
+// bound at all. Fitting changes text only, never line count -- the text
+// always occupies exactly one physical row. Shared by blockedByLine and the
+// compact layout's merged metadata line (cardMetaLine), so both fit through
+// this one loop.
+func (b Board) blockedByText(card Card, budget int) string {
 	if card.BlockedByCount <= 0 {
 		return ""
 	}
@@ -1043,10 +1055,6 @@ func (b Board) blockedByLine(card Card, indentWidth, contentWidth int) string {
 		// drive a negative slice index into open[:named].
 		named = 0
 	}
-	indent := strings.Repeat(" ", indentWidth)
-	render := func(content string) string {
-		return indent + prBlockedStyle.Render(content)
-	}
 	remainderFor := func(k int) int {
 		remainder := card.BlockedByCount - k
 		if remainder < 0 {
@@ -1055,17 +1063,16 @@ func (b Board) blockedByLine(card Card, indentWidth, contentWidth int) string {
 		return remainder
 	}
 
-	budget := contentWidth - indentWidth
 	if budget <= 0 {
-		return render(truncateCell(b.composeBlockedLine(nil, card.BlockedByCount), budget))
+		return truncateCell(b.composeBlockedLine(nil, card.BlockedByCount), budget)
 	}
 	for k := named; k > 0; k-- {
 		content := b.composeBlockedLine(open[:k], remainderFor(k))
 		if lipgloss.Width(content) <= budget {
-			return render(content)
+			return content
 		}
 	}
-	return render(truncateCell(b.composeBlockedLine(nil, card.BlockedByCount), budget))
+	return truncateCell(b.composeBlockedLine(nil, card.BlockedByCount), budget)
 }
 
 // blockingLine returns the fully rendered (indented + styled) blocking
@@ -1120,17 +1127,25 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 	g := b.glyphs()
 	indent := strings.Repeat(" ", indentWidth)
 	var lines []string
-	if line := b.blockedByLine(card, indentWidth, contentWidth); line != "" {
-		lines = append(lines, line)
-	}
-	if line := b.blockingLine(card, indentWidth, contentWidth); line != "" {
-		lines = append(lines, line)
-	}
-	if card.SubIssueCount > 0 {
-		lines = append(lines, indent+subIssueStyle.Render(fmt.Sprintf("%s %d/%d", g.subIssueParent, card.SubIssueCompleted, card.SubIssueCount)))
-	}
-	if card.ParentNumber > 0 {
-		lines = append(lines, indent+subIssueStyle.Render(fmt.Sprintf("%s #%d", g.subIssueChild, card.ParentNumber)))
+	if b.compact() {
+		// One row per card is worth more than up to four on a phone: the
+		// dependency and sub-issue parts share a single line.
+		if line, ok := b.cardMetaLine(card, indentWidth, contentWidth); ok {
+			lines = append(lines, line)
+		}
+	} else {
+		if line := b.blockedByLine(card, indentWidth, contentWidth); line != "" {
+			lines = append(lines, line)
+		}
+		if line := b.blockingLine(card, indentWidth, contentWidth); line != "" {
+			lines = append(lines, line)
+		}
+		if part := b.subIssueParentPart(card); part != "" {
+			lines = append(lines, indent+part)
+		}
+		if part := b.subIssueChildPart(card); part != "" {
+			lines = append(lines, indent+part)
+		}
 	}
 	for _, w := range b.cardAgentWindows(card.Number) {
 		badge := agentBadgeText(w.Status, w.Agent)
@@ -1144,6 +1159,117 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 		lines = append(lines, indent+prStatusPrefix(g, status)+fmt.Sprintf("#%d", pr.Number))
 	}
 	return lines
+}
+
+// subIssueParentPart is the styled sub-issue count of a parent card
+// ("<glyph> completed/total"), or "" for a card with no sub-issues.
+// subIssueChildPart is the styled reference to a child card's parent, or "" for
+// a card with none. Both feed the separate lines of the two-pane layout and the
+// compact layout's merged metadata line.
+func (b Board) subIssueParentPart(card Card) string {
+	if card.SubIssueCount <= 0 {
+		return ""
+	}
+	return subIssueStyle.Render(fmt.Sprintf("%s %d/%d", b.glyphs().subIssueParent, card.SubIssueCompleted, card.SubIssueCount))
+}
+
+func (b Board) subIssueChildPart(card Card) string {
+	if card.ParentNumber <= 0 {
+		return ""
+	}
+	return subIssueStyle.Render(fmt.Sprintf("%s #%d", b.glyphs().subIssueChild, card.ParentNumber))
+}
+
+// metaSeparator joins the parts of the compact layout's merged metadata line.
+const metaSeparator = " · "
+
+// cardMetaLine is the compact layout's single metadata line: the blocked-by,
+// blocking, sub-issue parent and sub-issue child parts, in the order the
+// two-pane layout stacks them, joined by metaSeparator and indented under the
+// title like every status line. Each part keeps its own style. The fixed-size
+// parts are measured first and the blocked-by part is fitted (blockedByText's
+// descending-fit loop) to the width that remains, never below its bounded
+// "<glyph> +N" form; the whole line is then truncated to contentWidth, so it
+// cannot wrap whatever the blocker names or counts are. ok is false when the
+// card has no part (it costs no row); a card with a single part gets exactly
+// that part.
+func (b Board) cardMetaLine(card Card, indentWidth, contentWidth int) (line string, ok bool) {
+	var rest []string
+	if card.BlockingCount > 0 {
+		rest = append(rest, subIssueStyle.Render(fmt.Sprintf("%s %d", b.glyphs().blocking, card.BlockingCount)))
+	}
+	if part := b.subIssueParentPart(card); part != "" {
+		rest = append(rest, part)
+	}
+	if part := b.subIssueChildPart(card); part != "" {
+		rest = append(rest, part)
+	}
+
+	var parts []string
+	if card.BlockedByCount > 0 {
+		budget := contentWidth - indentWidth - lipgloss.Width(strings.Join(rest, metaSeparator))
+		if len(rest) > 0 {
+			budget -= lipgloss.Width(metaSeparator)
+		}
+		floor := lipgloss.Width(b.composeBlockedLine(nil, card.BlockedByCount))
+		parts = append(parts, prBlockedStyle.Render(b.blockedByText(card, max(budget, floor))))
+	}
+	parts = append(parts, rest...)
+	if len(parts) == 0 {
+		return "", false
+	}
+	line = strings.Repeat(" ", indentWidth) + strings.Join(parts, subIssueStyle.Render(metaSeparator))
+	return truncateCell(line, contentWidth), true
+}
+
+// cardGap is the number of blank rows between consecutive cards in the card
+// list: one in the compact layout on a terminal tall enough for the three-row
+// action bar (compactTallBarMinHeight), none otherwise. It is the single source
+// of the gap, read by visibleCardEnd, clampScrollOffset, viewCardList and
+// handleCardClick, so a blank row is counted by exactly the code that draws or
+// ignores it.
+func (b Board) cardGap() int {
+	if b.compact() && b.Height >= compactTallBarMinHeight {
+		return 1
+	}
+	return 0
+}
+
+// visibleCardEnd returns the exclusive end of the cards that fit in available
+// rows when the list is drawn from card start, given each card's height. Every
+// card after the first drawn one is preceded by cardGap blank rows, and a "more
+// below" indicator row is reserved while cards remain after the last drawn one
+// -- the same arithmetic viewCardList draws, clampScrollOffset scrolls by and
+// handleCardClick walks.
+func (b Board) visibleCardEnd(heights []int, start, available int) int {
+	gap := b.cardGap()
+	used := 0
+	end := start
+	for end < len(heights) {
+		need := heights[end]
+		if end > start {
+			need += gap
+		}
+		reserve := 0
+		if end+1 < len(heights) {
+			reserve = 1
+		}
+		if used+need > available-reserve {
+			break
+		}
+		used += need
+		end++
+	}
+	return end
+}
+
+// cardHeights is cardLineCount of every card.
+func (b Board) cardHeights(cards []Card, contentWidth int, columnNames []string) []int {
+	heights := make([]int, len(cards))
+	for i, card := range cards {
+		heights[i] = b.cardLineCount(card, contentWidth, columnNames)
+	}
+	return heights
 }
 
 // cardLineCount returns the number of visual lines a card occupies: its
@@ -1184,10 +1310,12 @@ func (b *Board) clampScrollOffset() {
 		columnNames[i] = c.Title
 	}
 
-	// Compute total lines for all cards.
-	totalLines := 0
-	for i := 0; i < totalCards; i++ {
-		totalLines += b.cardLineCount(cards[i], contentWidth, columnNames)
+	// Compute total lines for all cards, with the blank rows between them.
+	heights := b.cardHeights(cards, contentWidth, columnNames)
+	gap := b.cardGap()
+	totalLines := gap * (totalCards - 1)
+	for _, h := range heights {
+		totalLines += h
 	}
 
 	if totalLines <= panelHeight {
@@ -1203,22 +1331,8 @@ func (b *Board) clampScrollOffset() {
 			available-- // up indicator
 		}
 
-		// Count how many cards fit from ScrollOffset.
-		linesUsed := 0
-		lastVisible := col.ScrollOffset
-		for lastVisible < totalCards {
-			cl := b.cardLineCount(cards[lastVisible], contentWidth, columnNames)
-			neededForDown := 0
-			if lastVisible+1 < totalCards {
-				neededForDown = 1
-			}
-			if linesUsed+cl > available-neededForDown {
-				break
-			}
-			linesUsed += cl
-			lastVisible++
-		}
-		// lastVisible is now one past the last fully visible card index.
+		// lastVisible is one past the last fully visible card index.
+		lastVisible := b.visibleCardEnd(heights, col.ScrollOffset, available)
 
 		if col.Cursor < col.ScrollOffset {
 			col.ScrollOffset = col.Cursor
@@ -1226,10 +1340,10 @@ func (b *Board) clampScrollOffset() {
 			// Scroll down so cursor card is the last visible.
 			// Work backwards from cursor to find the ScrollOffset.
 			col.ScrollOffset = col.Cursor
-			linesFromCursor := b.cardLineCount(cards[col.Cursor], contentWidth, columnNames)
+			linesFromCursor := heights[col.Cursor]
 			avail := panelHeight - 1 // reserve 1 for up indicator (since we're scrolling down)
 			for col.ScrollOffset > 0 {
-				prevLines := b.cardLineCount(cards[col.ScrollOffset-1], contentWidth, columnNames)
+				prevLines := heights[col.ScrollOffset-1] + gap // the card and its blank row
 				neededForDown := 0
 				if col.Cursor+1 < totalCards {
 					neededForDown = 1
@@ -1351,21 +1465,36 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 		allCards = append(allCards, wrappedCard{lines: lines, selected: j == col.Cursor})
 	}
 
-	// Compute total line count for all cards.
+	// Compute total line count for all cards, with the blank rows between them.
+	gap := b.cardGap()
+	heights := make([]int, len(allCards))
 	totalLines := 0
-	for _, wc := range allCards {
-		totalLines += len(wc.lines)
+	for i, wc := range allCards {
+		heights[i] = len(wc.lines)
+		totalLines += heights[i]
+	}
+	if len(allCards) > 1 {
+		totalLines += gap * (len(allCards) - 1)
 	}
 
+	// appendCard draws card j, preceded by its blank separator rows unless it is
+	// the first card drawn.
 	var leftLines []string
+	appendCard := func(j int, first bool) {
+		if !first {
+			for g := 0; g < gap; g++ {
+				leftLines = append(leftLines, "")
+			}
+		}
+		for _, line := range allCards[j].lines {
+			leftLines = append(leftLines, selectedRowStyle(line, allCards[j].selected))
+		}
+	}
 
 	if totalLines <= panelHeight {
 		// All cards fit -- render everything.
-		for _, wc := range allCards {
-			for _, line := range wc.lines {
-				line = selectedRowStyle(line, wc.selected)
-				leftLines = append(leftLines, line)
-			}
+		for j := range allCards {
+			appendCard(j, j == 0)
 		}
 	} else {
 		// Need scrolling -- determine which cards are visible.
@@ -1377,22 +1506,9 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 			available--
 		}
 
-		// Render cards starting from ScrollOffset, fitting within available lines.
-		linesUsed := 0
-		endIdx := col.ScrollOffset
-		for endIdx < len(allCards) {
-			lineCount := len(allCards[endIdx].lines)
-			// Reserve 1 line for down indicator if there are more cards after.
-			neededForDown := 0
-			if endIdx+1 < len(allCards) {
-				neededForDown = 1
-			}
-			if linesUsed+lineCount > available-neededForDown {
-				break
-			}
-			linesUsed += lineCount
-			endIdx++
-		}
+		// Render cards starting from ScrollOffset, fitting within available lines
+		// (visibleCardEnd reserves the down indicator's row).
+		endIdx := b.visibleCardEnd(heights, col.ScrollOffset, available)
 
 		showDown := endIdx < len(allCards)
 
@@ -1400,11 +1516,7 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 			leftLines = append(leftLines, "\u25b2")
 		}
 		for j := col.ScrollOffset; j < endIdx; j++ {
-			wc := allCards[j]
-			for _, line := range wc.lines {
-				line = selectedRowStyle(line, wc.selected)
-				leftLines = append(leftLines, line)
-			}
+			appendCard(j, j == col.ScrollOffset)
 		}
 		if showDown {
 			leftLines = append(leftLines, "\u25bc")

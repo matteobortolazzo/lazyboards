@@ -62,8 +62,9 @@ func newTouchBoard(t *testing.T, cards []provider.Card, w, h int, mouse bool) Bo
 type cardRowSpan struct{ number, first, last int }
 
 // renderedCardRows reads the card rows off the rendered body: a card starts on
-// the row carrying its "#N " prefix and runs to the row before the next card's
-// start; the last card runs to the last non-blank body row.
+// the row carrying its "#N " prefix and runs to its last non-blank row before
+// the next card's start (the blank separator rows of a tall terminal belong to
+// no card); the last card runs to the last non-blank body row.
 func renderedCardRows(b Board) []cardRowSpan {
 	lines := viewLines(b)
 	rows := b.compactRows()
@@ -84,6 +85,12 @@ func renderedCardRows(b Board) []cardRowSpan {
 	}
 	if len(spans) > 0 {
 		spans[len(spans)-1].last = lastContent
+	}
+	// The blank separator rows between cards (tall terminals) belong to no card.
+	for i := range spans {
+		for spans[i].last > spans[i].first && strings.TrimSpace(lines[spans[i].last]) == "" {
+			spans[i].last--
+		}
 	}
 	return spans
 }
