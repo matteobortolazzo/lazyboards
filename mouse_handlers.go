@@ -124,6 +124,9 @@ func (b Board) handlePRPickerWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // the scroll indicators, the hints or the box's own border and padding does
 // nothing; a tap outside the box closes the menu like the close command.
 func (b Board) handleActionMenuClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if b.compact() {
+		return b.handleActionMenuSheetClick(msg)
+	}
 	content, width := b.actionMenuContent()
 	box := b.modalBox(content, width)
 	x0, y0 := b.modalOrigin(box)
@@ -139,6 +142,25 @@ func (b Board) handleActionMenuClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	contentLine := msg.Y - y0 - modalContentInsetY
 	item := layout.start + contentLine - layout.firstRowLine
 	if contentLine < layout.firstRowLine || item >= layout.end || b.actionMenu.items[item].label == "" {
+		return b, nil
+	}
+	b.actionMenu.cursor = item
+	return b.runActionMenuCommand(keymap.CommandActionMenuRun)
+}
+
+// handleActionMenuSheetClick is handleActionMenuClick for the compact layout's
+// bottom sheet. It resolves the tap through actionMenuSheet, the same lines the
+// renderer drew: a tap on an item line, or on the blank spacer after it in the
+// spaced form, runs that item like Enter; a tap above the sheet closes the menu;
+// the rule, title, separators, scroll indicators, blank lines and hints do
+// nothing.
+func (b Board) handleActionMenuSheetClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	sheet := b.actionMenuSheet()
+	if msg.Y < sheet.top {
+		return b.runActionMenuCommand(keymap.CommandActionMenuClose)
+	}
+	item := sheet.itemAt(msg.Y)
+	if item < 0 {
 		return b, nil
 	}
 	b.actionMenu.cursor = item

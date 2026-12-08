@@ -21,6 +21,16 @@ func newMenuTapBoard(t *testing.T, w, h int) Board {
 	return openActionMenu(t, b)
 }
 
+// newModalMenuTapBoard is newMenuTapBoard forced into the two-pane layout, so a
+// narrow terminal still draws the centered modal box (the compact layout draws
+// the bottom sheet, covered in action_menu_sheet_test.go).
+func newModalMenuTapBoard(t *testing.T, w, h int) Board {
+	t.Helper()
+	b := newMenuTapBoard(t, w, h)
+	b.layoutPref = layoutWide
+	return b
+}
+
 // menuBox is the modal box located in the rendered view: its top-left cell and
 // size, read off the border characters rather than computed.
 type menuBox struct{ x, y, w, h int }
@@ -75,7 +85,7 @@ func anyMenuRowY(rows map[int]int) int {
 func TestActionMenuTouch_ModalOriginMatchesTheRenderedBox(t *testing.T) {
 	// Odd and even leftover cells on each axis, in the compact and wide layouts.
 	for _, size := range [][2]int{{100, 30}, {101, 31}, {100, 31}, {101, 30}, {44, 24}, {45, 25}, {46, 24}, {45, 26}} {
-		b := newMenuTapBoard(t, size[0], size[1])
+		b := newModalMenuTapBoard(t, size[0], size[1])
 		content, width := b.actionMenuContent()
 		box := b.modalBox(content, width)
 		x, y := b.modalOrigin(box)
@@ -91,7 +101,7 @@ func TestActionMenuTouch_ModalOriginMatchesTheRenderedBox(t *testing.T) {
 
 func TestActionMenuTouch_TapRunsTheRowLikeEnter(t *testing.T) {
 	for _, size := range [][2]int{{44, 24}, {100, 30}} {
-		base := newMenuTapBoard(t, size[0], size[1])
+		base := newModalMenuTapBoard(t, size[0], size[1])
 		rows, cx := renderedMenuRows(t, base)
 		if len(rows) == 0 {
 			t.Fatalf("%dx%d: no item rows found in the view", size[0], size[1])
@@ -140,7 +150,7 @@ func TestActionMenuTouch_TapDispatchesThroughTheRowBinding(t *testing.T) {
 func TestActionMenuTouch_SweepMatchesTheRender(t *testing.T) {
 	for _, width := range []int{44, 100} {
 		for _, height := range []int{12, 16, 20, 24, 30} {
-			base := newMenuTapBoard(t, width, height)
+			base := newModalMenuTapBoard(t, width, height)
 			for cursor, item := range base.actionMenu.items {
 				if item.label == "" {
 					continue
@@ -208,7 +218,7 @@ func TestActionMenuTouch_BorderAndPaddingDoNothing(t *testing.T) {
 }
 
 func TestActionMenuTouch_ScrolledListHitsTheRightItem(t *testing.T) {
-	b := newMenuTapBoard(t, 44, 12)
+	b := newModalMenuTapBoard(t, 44, 12)
 	for range b.actionMenu.items {
 		b = sendKey(t, b, arrowMsg(tea.KeyDown))
 	}

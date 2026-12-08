@@ -1011,6 +1011,17 @@ the menu also offers every normal-mode command and custom action, preferring
 the detail-panel binding when a key sequence is bound in both. The Git menu row
 appears only inside a git repository.
 
+In the two-pane layout the menu is a centered box. In the [compact
+layout](#compact-layout) it is a sheet anchored to the bottom of the screen at
+full width, drawn over the board it was opened from, under a heavy rule and an
+`Actions` title. When every row fits with a blank line after each item (about
+48 rows with the default commands), the rows are spaced and each item is two
+lines high: a tap on the item's line or on the blank line under it runs it.
+Otherwise the rows are one line each and scroll with `▲`/`▼` indicators. Group
+rules, the title, the indicators and the hint line are inert; a tap above the
+sheet closes it. The sheet never grows past the terminal: on a very short
+terminal its title and hint line give way before the rows do.
+
 The bindings below are rebindable under `keymaps: action_menu:`. Only built-in
 commands can be bound here (no inline actions, no key sequences).
 
@@ -1117,7 +1128,7 @@ When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux p
 - **List screen**: the card list at full width, with the status bar below.
 - **Detail screen**: `right` opens the selected card full screen; `left` or `esc` goes back to the list; `up`/`down` scroll the body; `tab`/`shift+tab` switch column and return to the list.
 - **Search** always shows the list, so the query and its live results stay visible; leaving search returns to where you were.
-- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on, a bar of tappable buttons sits at the bottom, each running the same command as its key and each shown only while that command is bound: Menu, Search, Filter, Refresh and Help on the list; Back, Menu, Edit and Open on the detail screen. On a terminal at least 24 rows tall the bar is three rows high and spans the full width: the width is divided evenly among the buttons, each a filled block with its label centered, neighbouring blocks in alternating shades, and a tap anywhere in a block (all three rows) presses it. From 16 to 23 rows it is a single row of `[Menu] [Search] [Filter] [Refresh] [Help]` text buttons, and below 16 rows there is no bar. The bar takes exactly its rows from the card list, and while it is shown the status bar drops its key hints (the buttons replace them) and gives the width to the agent and PR counts and the filter, dispatch, git and system-usage segments; messages still show, hints return when there is no bar (a short terminal, `mouse: false`), in modals and search, and while a key sequence is pending. Buttons that do not fit the width (each needs its label plus two cells) are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the rows. In the [action menu](#action-menu) (any layout) a tap on a row runs it and a tap outside closes it.
+- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on, a bar of tappable buttons sits at the bottom, each running the same command as its key and each shown only while that command is bound: Menu, Search, Filter, Refresh and Help on the list; Back, Menu, Edit and Open on the detail screen. On a terminal at least 24 rows tall the bar is three rows high and spans the full width: the width is divided evenly among the buttons, each a filled block with its label centered, neighbouring blocks in alternating shades, and a tap anywhere in a block (all three rows) presses it. From 16 to 23 rows it is a single row of `[Menu] [Search] [Filter] [Refresh] [Help]` text buttons, and below 16 rows there is no bar. The bar takes exactly its rows from the card list, and while it is shown the status bar drops its key hints (the buttons replace them) and gives the width to the agent and PR counts and the filter, dispatch, git and system-usage segments; messages still show, hints return when there is no bar (a short terminal, `mouse: false`), in modals and search, and while a key sequence is pending. Buttons that do not fit the width (each needs its label plus two cells) are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the rows. In the [action menu](#action-menu) a tap on a row runs it and a tap outside closes it; in this layout the menu is a bottom sheet with two-line, thumb-sized rows when they all fit.
 
 ## Using lazyboards on a phone
 
@@ -1160,7 +1171,7 @@ mouse: false
 - **Scroll wheel** in modals (PR list, milestones list, agents list, filter picker, assign picker, git menu, PR picker, help): move the row cursor up/down, clamped at the first/last item (does not wrap); the filter picker skips header rows, and the help modal scrolls its viewport instead
 - **Click** column tabs: switch columns
 - **Click** a card: select it
-- **Click** a row in the action menu (`Enter`, in every layout): run it, exactly like moving the cursor there and pressing `Enter`; a click on a rule, the title, the hints or the menu's own border does nothing, and a click outside the menu closes it. Clicks in every other modal are ignored
+- **Click** a row in the action menu (`Enter`, in every layout): run it, exactly like moving the cursor there and pressing `Enter`; a click on a rule, the title, the hints or the menu's own border does nothing, and a click outside the menu closes it (in the compact layout's bottom sheet, a click on the blank line under an item runs that item, and a click above the sheet closes it). Clicks in every other modal are ignored
 
 In the [compact layout](#compact-layout) taps work as described there (header thirds, cards and the action bar) instead of tab and card clicks.
 

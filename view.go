@@ -146,7 +146,7 @@ func (b Board) View() string {
 		return b.viewGitPanelModal()
 	}
 
-	if b.mode == actionMenuMode {
+	if b.mode == actionMenuMode && !b.compact() {
 		return b.viewActionMenuModal()
 	}
 
@@ -167,7 +167,13 @@ func (b Board) View() string {
 	}
 
 	if b.compact() {
-		return b.viewCompact(displayCol, helpBar)
+		view := b.viewCompact(displayCol, helpBar)
+		if b.mode == actionMenuMode {
+			// The action menu is a sheet rising from the bottom of the board,
+			// not a centered box (action_menu_sheet.go).
+			return b.viewActionMenuSheet(view)
+		}
+		return view
 	}
 
 	// Panel dimensions.
