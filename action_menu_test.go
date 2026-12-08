@@ -268,7 +268,7 @@ func TestActionMenu_GroupsAreSeparatedCardBoardApp(t *testing.T) {
 		t.Fatalf("no row for %q", id)
 		return -1
 	}
-	if !(index(keymap.CommandCardEdit) < index(keymap.CommandCardNew) && index(keymap.CommandCardNew) < index(keymap.CommandHelp)) {
+	if index(keymap.CommandCardEdit) >= index(keymap.CommandCardNew) || index(keymap.CommandCardNew) >= index(keymap.CommandHelp) {
 		t.Errorf("group order wrong: card row %d, board row %d, app row %d", index(keymap.CommandCardEdit), index(keymap.CommandCardNew), index(keymap.CommandHelp))
 	}
 }
