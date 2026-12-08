@@ -59,6 +59,10 @@ type StatusBar struct {
 	// time (the active set depends on the live width); a bar that never gets
 	// one draws the Nerd Font default.
 	prGlyph string
+	// hideHints makes View render no key hints (the compact layout stamps it on
+	// a copy while its tappable action bar is shown, so the width goes to the
+	// prefix and tail segments). Timed and sticky messages are unaffected.
+	hideHints bool
 	// stickyMessage is a separate, non-timed notice (used by the
 	// update-available check, #444). It survives ClearMessage() -- only
 	// ClearStickyMessage() removes it -- and only appears in View() when no
@@ -524,6 +528,15 @@ func (s StatusBar) View(width int, counts ...int) string {
 		return renderLevelMessage(prefix, s.stickyMessage, s.stickyLevel)
 	}
 
+	// With the hints hidden nothing follows the prefix, so the separator that
+	// introduces them goes too. The tier ladder below runs unchanged: renderHints
+	// of no hints is empty, which just leaves every group more room.
+	hints := s.hints
+	if s.hideHints {
+		hints = nil
+		prefix = strings.TrimSuffix(prefix, hintDescStyle.Render(" | "))
+	}
+
 	// The prefix consumes width that is no longer available for hints.
 	width -= lipgloss.Width(prefix)
 
@@ -535,7 +548,7 @@ func (s StatusBar) View(width int, counts ...int) string {
 	// full-vs-truncated preference is scoped to within a group rather than
 	// across the whole tier list (the #654 review fix).
 	groups := s.tailGroups()
-	fullHints := renderHints(s.hints, 1<<30)
+	fullHints := renderHints(hints, 1<<30)
 
 	// fitTail tries tail against hintsFor(hintsWidth): the room left for
 	// hints once tail and its 1-space separator are reserved. It returns the
@@ -570,7 +583,7 @@ func (s StatusBar) View(width int, counts ...int) string {
 			continue
 		}
 		for _, tail := range group {
-			if line, ok := fitTail(tail, func(hintsWidth int) string { return renderHints(s.hints, hintsWidth) }); ok {
+			if line, ok := fitTail(tail, func(hintsWidth int) string { return renderHints(hints, hintsWidth) }); ok {
 				return line
 			}
 		}
@@ -578,5 +591,5 @@ func (s StatusBar) View(width int, counts ...int) string {
 		// this group; try the next (lower-priority) group.
 	}
 
-	return prefix + renderHints(s.hints, width)
+	return prefix + renderHints(hints, width)
 }

@@ -96,6 +96,7 @@ func (b Board) View() string {
 	running, needInput, done, failed, stopped, idle := b.agentCounts()
 	statusBar := b.statusBar
 	statusBar.prGlyph = b.glyphs().linkedPR
+	statusBar.hideHints = b.compactBarShown()
 	helpBar := statusBar.View(innerWidth, running, needInput, b.prIndicatorCount(), done, failed, stopped, idle)
 	if b.refreshing {
 		helpBar = b.spinner.View() + " Refreshing..."
@@ -526,6 +527,21 @@ func (b Board) compactActionBar(width int) (string, []barZone) {
 		return oneRowBar(buttons, width)
 	}
 	return tallBar(buttons, width, rows.barH)
+}
+
+// compactBarShown reports whether the compact layout is drawing action bar
+// buttons, in which case the status bar gives its key hints up (the buttons
+// replace them). The hints stay while no button is drawn (no mouse support, a
+// terminal too short or narrow, every command unbound, or any mode but normal,
+// whose own hints have no buttons) and while a key sequence or reference prompt
+// is pending, because the status bar is then the only list of what can complete
+// it.
+func (b Board) compactBarShown() bool {
+	if !b.compact() || b.pendingSeq != "" || len(b.pendingRefs) > 0 {
+		return false
+	}
+	_, zones := b.compactActionBar(b.Width)
+	return len(zones) > 0
 }
 
 // oneRowBar lays the buttons out left to right as [Label] with one space
