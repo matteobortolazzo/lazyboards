@@ -44,6 +44,10 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case cleanupFollowUpTickMsg:
 		return b.handleCleanupFollowUpTick(msg)
 
+	case herdrFocusMsg:
+		cmd := b.statusBar.SetTimedMessage(msg.message, msg.level, statusMessageDuration)
+		return b, cmd
+
 	case herdrSnapshotMsg:
 		b.herdrUnavailable = msg.err != nil
 		b.setVisibleAgents(msg.snapshot)
