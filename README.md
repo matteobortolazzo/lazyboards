@@ -1014,13 +1014,16 @@ appears only inside a git repository.
 In the two-pane layout the menu is a centered box. In the [compact
 layout](#compact-layout) it is a sheet anchored to the bottom of the screen at
 full width, drawn over the board it was opened from, under a heavy rule and an
-`Actions` title. When every row fits with a blank line after each item (about
-48 rows with the default commands), the rows are spaced and each item is two
-lines high: a tap on the item's line or on the blank line under it runs it.
-Otherwise the rows are one line each and scroll with `▲`/`▼` indicators. Group
-rules, the title, the indicators and the hint line are inert; a tap above the
-sheet closes it. The sheet never grows past the terminal: on a very short
-terminal its title and hint line give way before the rows do.
+`Actions` title. On a terminal at least 24 rows tall (the height of the
+three-row action bar) the rows are spaced: each item is two lines high, and a
+tap on the item's line or on the blank line under it runs it. The sheet leaves
+at least 3 rows of the board visible above it, so a tap outside to close it is
+always possible; when the items do not all fit they scroll a whole item at a
+time with `▲`/`▼` indicators, always keeping the selected item fully visible.
+Below 24 rows the rows are one line each and scroll the same way. Group rules,
+the title, the indicators and the hint line are inert; a tap above the sheet
+closes it. The sheet never grows past the terminal: on a very short terminal
+its title and hint line give way before the rows do.
 
 The bindings below are rebindable under `keymaps: action_menu:`. Only built-in
 commands can be bound here (no inline actions, no key sequences).
@@ -1128,7 +1131,7 @@ When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux p
 - **List screen**: the card list at full width, with the status bar below. To fit more cards on a narrow screen, a card's blocked-by, blocking and sub-issue (parent count, parent reference) status parts share one line, joined by ` · ` in the usual order, e.g. `⊘ #6068 · ⊣ 2 · ↳ #7`; each part keeps its colour, the blocked-by part gives up named blockers first when the line is too narrow, and the whole line is cut with `…` rather than wrapped. A card with a single part shows just that part, and agent and PR lines stay on their own rows. On a terminal at least 24 rows tall (the height of the three-row action bar) one blank row separates consecutive cards, never above the first or after the last; shorter terminals keep the cards packed. Taps on the blank row do nothing.
 - **Detail screen**: `right` opens the selected card full screen; `left` or `esc` goes back to the list; `up`/`down` scroll the body; `tab`/`shift+tab` switch column and return to the list.
 - **Search** always shows the list, so the query and its live results stay visible; leaving search returns to where you were.
-- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on, a bar of tappable buttons sits at the bottom, each running the same command as its key and each shown only while that command is bound: Menu, Search, Filter, Refresh and Help on the list; Back, Menu, Edit and Open on the detail screen. On a terminal at least 24 rows tall the bar is three rows high and spans the full width: the width is divided evenly among the buttons, each a filled block with its label centered, neighbouring blocks in alternating shades, and a tap anywhere in a block (all three rows) presses it. From 16 to 23 rows it is a single row of `[Menu] [Search] [Filter] [Refresh] [Help]` text buttons, and below 16 rows there is no bar. The bar takes exactly its rows from the card list, and while it is shown the status bar drops its key hints (the buttons replace them) and gives the width to the agent and PR counts and the filter, dispatch, git and system-usage segments; messages still show, hints return when there is no bar (a short terminal, `mouse: false`), in modals and search, and while a key sequence is pending. Buttons that do not fit the width (each needs its label plus two cells) are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the rows. In the [action menu](#action-menu) a tap on a row runs it and a tap outside closes it; in this layout the menu is a bottom sheet with two-line, thumb-sized rows when they all fit.
+- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on, a bar of tappable buttons sits at the bottom, each running the same command as its key and each shown only while that command is bound: Menu, Search, Filter, Refresh and Help on the list; Back, Menu, Edit and Open on the detail screen. On a terminal at least 24 rows tall the bar is three rows high and spans the full width: the width is divided evenly among the buttons, each a filled block with its label centered, neighbouring blocks in alternating shades, and a tap anywhere in a block (all three rows) presses it. From 16 to 23 rows it is a single row of `[Menu] [Search] [Filter] [Refresh] [Help]` text buttons, and below 16 rows there is no bar. The bar takes exactly its rows from the card list, and while it is shown the status bar drops its key hints (the buttons replace them) and gives the width to the agent and PR counts and the filter, dispatch, git and system-usage segments; messages still show, hints return when there is no bar (a short terminal, `mouse: false`), in modals and search, and while a key sequence is pending. Buttons that do not fit the width (each needs its label plus two cells) are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the rows. In the [action menu](#action-menu) a tap on a row runs it and a tap outside closes it; in this layout the menu is a bottom sheet with two-line, thumb-sized rows on a terminal at least 24 rows tall.
 
 ## Using lazyboards on a phone
 

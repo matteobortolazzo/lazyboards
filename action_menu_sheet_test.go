@@ -67,17 +67,6 @@ func readSheet(t *testing.T, b Board) renderedSheet {
 	return s
 }
 
-func menuItemCount(b Board) (items, separators int) {
-	for _, it := range b.actionMenu.items {
-		if it.label == "" {
-			separators++
-		} else {
-			items++
-		}
-	}
-	return items, separators
-}
-
 func TestActionMenuSheet_AnchoredToTheBottomAtFullWidthInTheCompactLayout(t *testing.T) {
 	b := newMenuTapBoard(t, 44, 40)
 	lines := viewLines(b)
@@ -105,13 +94,11 @@ func TestActionMenuSheet_AnchoredToTheBottomAtFullWidthInTheCompactLayout(t *tes
 	if above := strings.TrimSpace(strings.Join(lines[:sheet.top], "")); above == "" {
 		t.Errorf("nothing of the board is drawn above the sheet")
 	}
-	for i, it := range b.actionMenu.items {
-		if it.label == "" {
-			continue
-		}
-		if _, ok := rowOf(sheet, i); !ok {
-			t.Errorf("item %q is not drawn although the sheet has room for every row", it.label)
-		}
+	if _, ok := rowOf(sheet, b.actionMenu.cursor); !ok {
+		t.Errorf("the cursor item %q is not drawn", b.actionMenu.items[b.actionMenu.cursor].label)
+	}
+	if sheet.top < 3 {
+		t.Errorf("the sheet starts at row %d, want at least 3 rows of the board above it", sheet.top)
 	}
 }
 
@@ -144,68 +131,70 @@ func TestActionMenuSheet_WideLayoutKeepsTheCenteredModal(t *testing.T) {
 	}
 }
 
-// sheetSpaced reports whether the menu renders spaced at height h.
-func sheetSpaced(t *testing.T, h int) bool {
-	t.Helper()
-	return readSheet(t, newMenuTapBoard(t, 44, h)).spaced
-}
-
-func TestActionMenuSheet_SpacedOnlyWhenEveryRowFitsWithItsBlankLine(t *testing.T) {
-	base := newMenuTapBoard(t, 44, 40)
-	items, seps := menuItemCount(base)
-
-	// Find the first height that renders spaced; below it the form is dense.
-	threshold := -1
-	for h := 12; h <= 3*(2*items+seps); h++ {
-		spaced := sheetSpaced(t, h)
-		if spaced && threshold < 0 {
-			threshold = h
-		}
-		if threshold >= 0 && !spaced {
-			t.Fatalf("height %d is dense although height %d was spaced", h, threshold)
-		}
-	}
-	if threshold < 0 {
-		t.Fatal("the menu never renders spaced, even on a very tall terminal")
-	}
-	// Spaced needs at least one line per item, a blank after each, the separators
-	// and some chrome; it cannot be smaller than that, and the dense form must
-	// still be used below it.
-	if minimum := 2*items + seps; threshold < minimum {
-		t.Errorf("spaced form at height %d, but the rows alone need %d lines", threshold, minimum)
-	}
-
-	for _, h := range []int{threshold, threshold + 7} {
+func TestActionMenuSheet_SpacedFromTheTallBarHeightDenseBelow(t *testing.T) {
+	for h := 12; h <= 70; h++ {
 		b := newMenuTapBoard(t, 44, h)
 		sheet := readSheet(t, b)
-		lines := viewLines(b)
-		if len(sheet.rows) != items {
-			t.Errorf("height %d: %d item rows drawn, want all %d", h, len(sheet.rows), items)
+		wantSpaced := h >= compactTallBarMinHeight
+		if sheet.spaced != wantSpaced {
+			t.Errorf("height %d: spaced = %v, want %v", h, sheet.spaced, wantSpaced)
 		}
-		for y, idx := range sheet.rows {
-			if y+1 >= len(lines) || strings.TrimSpace(lines[y+1]) != "" {
-				t.Errorf("height %d: item %q is not followed by a blank line", h, b.actionMenu.items[idx].label)
+		if len(sheet.rows) == 0 {
+			t.Errorf("height %d: no item row drawn", h)
+		}
+	}
+}
+
+// TestActionMenuSheet_SpacedWindowKeepsWholeItemsAndTheCursor checks, for every
+// cursor position at every height from the tall-bar height up, that the spaced
+// sheet leaves rows of the board above it, ends on the last line, keeps a blank
+// spacer under every drawn item (a window never splits an item from it), keeps
+// the cursor's item drawn, and shows a scroll indicator exactly on the side
+// where items are hidden.
+func TestActionMenuSheet_SpacedWindowKeepsWholeItemsAndTheCursor(t *testing.T) {
+	for h := compactTallBarMinHeight; h <= 60; h++ {
+		base := newMenuTapBoard(t, 44, h)
+		for cursor, item := range base.actionMenu.items {
+			if item.label == "" {
+				continue
+			}
+			b := base
+			b.actionMenu.cursor = cursor
+			lines := viewLines(b)
+			sheet := readSheet(t, b)
+			name := fmt.Sprintf("height %d cursor %d", h, cursor)
+			if len(lines) != h {
+				t.Fatalf("%s: %d view lines, want %d", name, len(lines), h)
+			}
+			if sheet.top < 3 {
+				t.Fatalf("%s: sheet starts at row %d, want >= 3 board rows above", name, sheet.top)
+			}
+			if _, ok := rowOf(sheet, cursor); !ok {
+				t.Fatalf("%s: cursor item %q is not drawn", name, item.label)
+			}
+			first, last := len(b.actionMenu.items), -1
+			for y, idx := range sheet.rows {
+				if y+1 >= len(lines) || strings.TrimSpace(lines[y+1]) != "" {
+					t.Fatalf("%s: item %q has no blank spacer under it (line %q)", name, b.actionMenu.items[idx].label, lines[min(y+1, len(lines)-1)])
+				}
+				first, last = min(first, idx), max(last, idx)
+			}
+			hiddenAbove, hiddenBelow := false, false
+			for i, it := range b.actionMenu.items {
+				if it.label == "" {
+					continue
+				}
+				hiddenAbove = hiddenAbove || i < first
+				hiddenBelow = hiddenBelow || i > last
+			}
+			text := strings.Join(lines[sheet.top:], "\n")
+			if got := strings.Contains(text, "▲"); got != hiddenAbove {
+				t.Fatalf("%s: ▲ shown = %v, items hidden above = %v", name, got, hiddenAbove)
+			}
+			if got := strings.Contains(text, "▼"); got != hiddenBelow {
+				t.Fatalf("%s: ▼ shown = %v, items hidden below = %v", name, got, hiddenBelow)
 			}
 		}
-		if strings.Contains(strings.Join(lines, "\n"), "▲") || strings.Contains(strings.Join(lines, "\n"), "▼") {
-			t.Errorf("height %d: spaced form shows scroll indicators", h)
-		}
-	}
-
-	dense := newMenuTapBoard(t, 44, threshold-1)
-	denseSheet := readSheet(t, dense)
-	ys := make([]int, 0, len(denseSheet.rows))
-	for y := range denseSheet.rows {
-		ys = append(ys, y)
-	}
-	adjacent := 0
-	for _, y := range ys {
-		if _, ok := denseSheet.rows[y+1]; ok {
-			adjacent++
-		}
-	}
-	if adjacent == 0 {
-		t.Errorf("height %d: dense form has no adjacent item rows", threshold-1)
 	}
 }
 
@@ -236,7 +225,7 @@ func TestActionMenuSheet_DenseFormScrollsAndKeepsTheCursorVisible(t *testing.T) 
 // TestActionMenuSheet_NeverExceedsTheTerminal checks the size invariant at every
 // terminal size from absurdly small to tall, in both forms.
 func TestActionMenuSheet_NeverExceedsTheTerminal(t *testing.T) {
-	sizes := [][2]int{{44, 40}, {44, 60}, {44, 14}, {40, 12}, {20, 6}, {20, 4}, {20, 3}, {20, 2}, {20, 1}, {12, 10}, {30, 8}}
+	sizes := [][2]int{{44, 40}, {44, 24}, {44, 36}, {44, 60}, {44, 14}, {40, 12}, {20, 6}, {20, 4}, {20, 3}, {20, 2}, {20, 1}, {12, 10}, {30, 8}}
 	for _, size := range sizes {
 		w, h := size[0], size[1]
 		b := newMenuTapBoard(t, w, h)
@@ -312,7 +301,7 @@ func sweepSheetTaps(t *testing.T, name string, b Board) {
 }
 
 func TestActionMenuSheet_SweepMatchesTheRender(t *testing.T) {
-	for _, size := range [][2]int{{44, 40}, {44, 14}, {44, 60}, {40, 12}, {44, 20}, {44, 24}} {
+	for _, size := range [][2]int{{44, 40}, {44, 14}, {44, 60}, {40, 12}, {44, 20}, {44, 24}, {44, 36}, {44, 44}} {
 		base := newMenuTapBoard(t, size[0], size[1])
 		for cursor, item := range base.actionMenu.items {
 			if item.label == "" {

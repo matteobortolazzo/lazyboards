@@ -104,34 +104,99 @@ func sheetWindow(cursor, total, budget int) (start, end int, showUp, showDown bo
 	return start, start + budget, false, false
 }
 
-// actionMenuSheet computes the compact action menu's lines. When every item fits
-// with a blank line after it, each item is two lines high (the spaced form, a
-// thumb-sized target); otherwise the items are one line each and scroll through
-// scrollWindow like the modal's. The sheet never has more lines than the
-// terminal: the chrome degrades before the rows do.
-func (b Board) actionMenuSheet() actionMenuSheet {
-	items := b.actionMenu.items
-	var itemCount, separators int
-	for _, it := range items {
-		if it.label == "" {
-			separators++
-		} else {
-			itemCount++
+// sheetBoardRows is how many rows of the board stay visible above the spaced
+// sheet, so there is always something to tap outside the sheet to close it.
+const sheetBoardRows = 3
+
+// windowUnits picks the visible [start, end) of a list of units (an item and
+// its spacer is one two-line unit, a separator a one-line unit) within budget
+// lines, always holding the whole cursor unit and never splitting a unit. When
+// everything fits there are no indicators; otherwise a line is reserved for
+// each indicator that ends up shown (one that is not shown gives its line
+// back to the rows). The window grows from the cursor unit, alternating
+// before and after it.
+func windowUnits(heights []int, cursor, budget int) (start, end int, showUp, showDown bool) {
+	total := 0
+	for _, h := range heights {
+		total += h
+	}
+	if total <= budget {
+		return 0, len(heights), false, false
+	}
+	cursor = max(0, min(cursor, len(heights)-1))
+	start, end = cursor, cursor+1
+	used := heights[cursor]
+	avail := budget - 2
+	upCredited, downCredited := false, false
+	for {
+		for start > 0 || end < len(heights) {
+			progressed := false
+			if start > 0 && used+heights[start-1] <= avail {
+				start--
+				used += heights[start]
+				progressed = true
+			}
+			if end < len(heights) && used+heights[end] <= avail {
+				used += heights[end]
+				end++
+				progressed = true
+			}
+			if !progressed {
+				break
+			}
+		}
+		// An indicator that will not be shown frees its reserved line.
+		switch {
+		case start == 0 && !upCredited:
+			upCredited = true
+			avail++
+		case end == len(heights) && !downCredited:
+			downCredited = true
+			avail++
+		default:
+			return start, end, start > 0, end < len(heights)
 		}
 	}
+}
+
+// actionMenuSheet computes the compact action menu's lines. From
+// compactTallBarMinHeight rows up the rows are spaced: every item is two lines
+// (the item and a blank spacer that taps it, a thumb-sized target), the sheet is
+// at most sheetBoardRows rows shorter than the terminal, and a list that does
+// not fit scrolls by whole items with the usual indicators. Below that height
+// the items are one line each and scroll through scrollWindow like the modal's,
+// and the chrome degrades before the rows do, so the sheet never has more lines
+// than the terminal.
+func (b Board) actionMenuSheet() actionMenuSheet {
+	items := b.actionMenu.items
 	unbounded := b.Height <= 0
 
 	sheet := actionMenuSheet{}
-	if !unbounded && spacedFixedLines+2*itemCount+separators <= b.Height {
+	if !unbounded && b.Height >= compactTallBarMinHeight {
 		sheet.spaced = true
+		heights := make([]int, len(items))
+		for i, it := range items {
+			heights[i] = 2
+			if it.label == "" {
+				heights[i] = 1
+			}
+		}
+		budget := b.Height - sheetBoardRows - spacedFixedLines
+		start, end, showUp, showDown := windowUnits(heights, b.actionMenu.cursor, budget)
 		sheet.lines = append(sheet.lines,
 			sheetLine{sheetRule, -1}, sheetLine{sheetTitle, -1}, sheetLine{sheetBlank, -1})
-		for i, it := range items {
-			if it.label == "" {
+		if showUp {
+			sheet.lines = append(sheet.lines, sheetLine{sheetUp, -1})
+		}
+		for i := start; i < end; i++ {
+			if items[i].label == "" {
 				sheet.lines = append(sheet.lines, sheetLine{sheetSeparator, -1})
 				continue
 			}
 			sheet.lines = append(sheet.lines, sheetLine{sheetItem, i}, sheetLine{sheetSpacer, i})
+		}
+		if showDown {
+			sheet.lines = append(sheet.lines, sheetLine{sheetDown, -1})
 		}
 		sheet.lines = append(sheet.lines, sheetLine{sheetHints, -1})
 		sheet.top = b.Height - len(sheet.lines)
