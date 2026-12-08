@@ -1051,3 +1051,28 @@ func TestBoard_DispatchStatusSegment_AppearsThenClearsLiveViaWatcher(t *testing.
 		t.Errorf("View() after a second consecutive cenciWatchErrorMsg = %q, want the dispatch segment cleared live (watcher-down hides it)", view2)
 	}
 }
+
+func TestHerdrAndCenciSnapshotsStayIndependent(t *testing.T) {
+	b := newCenciWatchTestBoard(t, nil)
+	b.herdrHost = true
+	agents := &cenciwatch.StateSnapshot{Windows: []cenciwatch.WindowState{{WindowName: "12-work"}}}
+	dispatch := &cenciwatch.DispatchState{Enabled: true}
+	cenci := &cenciwatch.StateSnapshot{Dispatch: dispatch}
+	m, _ := b.Update(herdrSnapshotMsg{snapshot: agents})
+	m, _ = m.Update(agentSnapshotMsg{snapshot: cenci})
+	b = m.(Board)
+	loop, _ := b.dispatchLoopSource()
+	if len(b.cardAgentWindows(12)) != 1 || loop != dispatch {
+		t.Fatal("cenci dispatch update displaced Herdr agents or lost the live loop")
+	}
+	m, _ = b.Update(herdrSnapshotMsg{err: errors.New("offline")})
+	b = m.(Board)
+	if len(b.cardAgentWindows(12)) != 0 || b.statusBar.dispatchStatus == "" || !b.herdrUnavailable {
+		t.Fatal("losing Herdr should clear its agents and preserve live cenci dispatch")
+	}
+	m, _ = b.Update(herdrSnapshotMsg{snapshot: agents})
+	b = m.(Board)
+	if b.herdrUnavailable || len(b.cardAgentWindows(12)) != 1 {
+		t.Fatal("reconnecting should restore Herdr agents")
+	}
+}

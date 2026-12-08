@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -970,5 +973,106 @@ func TestAgentList_View_RowClamp_CutsTrailingCardSuffixNotLeadingColumns(t *test
 	// content budget (docs/terminal-rendering.md).
 	if w := lipgloss.Width(modalRowContent(t, row)); w > 56 {
 		t.Errorf("row content width = %d, want <= 56 (modalWidth 60 - 4)", w)
+	}
+}
+
+func TestHerdrAgentNavigation(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "herdr.go")
+	stub := `package main
+import ("fmt"; "os"; "time")
+func main() {
+	if len(os.Args) != 4 || os.Args[1] != "agent" || os.Args[2] != "focus" || os.Args[3] != "ws-2:pane-3" {
+		os.Exit(2)
+	}
+	if os.Getenv("FAIL_FOCUS") == "timeout" { time.Sleep(time.Minute) }
+	if os.Getenv("FAIL_FOCUS") == "1" {
+		fmt.Fprint(os.Stderr, "\x1b[31mpane\nclosed\x1b[0m")
+		os.Exit(1)
+	}
+}`
+	if err := os.WriteFile(source, []byte(stub), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "Herdr CLI.exe")
+	if out, err := exec.Command("go", "build", "-o", bin, source).CombinedOutput(); err != nil {
+		t.Fatalf("build focus fixture: %v: %s", err, out)
+	}
+	t.Setenv("HERDR_BIN_PATH", bin)
+	t.Setenv("PATH", dir)
+	w := cenciwatch.WindowState{HerdrPaneID: "ws-2:pane-3", WindowName: "42-review", Agent: "codex", Status: "unknown"}
+	for _, menu := range []bool{false, true} {
+		fe := &action.FakeExecutor{}
+		b := newAgentListBoard(t, fe, []cenciwatch.WindowState{w})
+		b.herdrHost = true
+		key := keyMsg("a")
+		if menu {
+			b = sendKey(t, b, keyMsg("A"))
+			view := b.View()
+			for _, s := range []string{"? " + w.HerdrPaneID, w.WindowName, "#42"} {
+				if !strings.Contains(view, s) {
+					t.Fatalf("Herdr row missing %q in %s", s, view)
+				}
+			}
+			key = arrowMsg(tea.KeyEnter)
+		} else {
+			b = sendKey(t, b, keyMsg("g"))
+		}
+		m, cmd := b.Update(key)
+		b = m.(Board)
+		if b.mode != normalMode || cmd == nil || len(fe.RunShellCalls) != 0 {
+			t.Fatalf("Herdr focus must run asynchronously without a shell (menu=%t)", menu)
+		}
+		for _, fail := range []bool{false, true} {
+			want := "Switched to 42-review"
+			t.Setenv("FAIL_FOCUS", "0")
+			if fail {
+				want = "Error: pane closed"
+				t.Setenv("FAIL_FOCUS", "1")
+			}
+			updated := sendKey(t, b, cmd())
+			if updated.statusBar.message != want {
+				t.Errorf("focus result = %q, want %q", updated.statusBar.message, want)
+			}
+		}
+	}
+	t.Setenv("FAIL_FOCUS", "timeout")
+	result := focusHerdrAgentCmd(w)().(herdrFocusMsg)
+	if result.level != StatusError || !strings.Contains(result.message, "timed out") {
+		t.Errorf("stalled focus returned %+v", result)
+	}
+}
+
+func TestHerdrEmptyAgentStates(t *testing.T) {
+	for _, tc := range []struct {
+		want        string
+		snapshot    *cenciwatch.StateSnapshot
+		unavailable bool
+	}{
+		{"Waiting for Herdr", nil, false},
+		{"Herdr agents unavailable", nil, true},
+		{"No Herdr agents", &cenciwatch.StateSnapshot{}, false},
+	} {
+		b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+		b.herdrHost, b.herdrUnavailable = true, tc.unavailable
+		b.herdrWatcher = &cenciwatch.FakeWatcher{}
+		b.cenciWatcher, b.agentSnapshot = nil, tc.snapshot
+		modal := sendKey(t, b, keyMsg("A"))
+		jump := sendKeys(t, b, "g", "a")
+		if !strings.Contains(modal.View(), tc.want) || !strings.Contains(jump.statusBar.View(200, 0, 0), tc.want) {
+			t.Errorf("wanted %q on both surfaces, got modal %q, jump %q", tc.want, modal.View(), jump.statusBar.View(200, 0, 0))
+		}
+	}
+}
+
+func TestHerdrSnapshotDoesNotSupplyTmuxCleanupTargets(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, []cenciwatch.WindowState{{WindowName: "42-herdr", Status: "idle"}})
+	b.herdrHost = true
+	if !b.agentSessionBusy(42) {
+		t.Fatal("cleanup allowed before the tmux watcher delivered a snapshot")
+	}
+	b.cenciSnapshot = &cenciwatch.StateSnapshot{Windows: []cenciwatch.WindowState{{WindowName: "42-tmux", Status: "need-input"}}}
+	if !b.agentSessionBusy(42) || b.resolveWindowName(42, "Review") != "42-tmux" {
+		t.Fatal("cleanup and {window} must use the tmux agent even while displaying Herdr")
 	}
 }

@@ -23,7 +23,7 @@ Built with [BubbleTea](https://github.com/charmbracelet/bubbletea) and [lipgloss
 - In-app configuration UI (first-launch flow or press `c`)
 - Board refresh (manual and periodic background refresh)
 - Agent dispatch panel: enroll repos and trigger fleet-wide dispatch (`D`)
-- Agents modal: every cenci-watch window in this instance's own tmux session — matched to a card or not — labeled by `session:index`, with `Enter` jumping to its tmux window (`A`), or jump straight to a card's own agent window with `g a`
+- Press `A` to list agents in the current Herdr workspace or tmux session, or `g a` to jump to the selected card’s agent.
 - Help popup with full keybinding reference (`?`)
 - Error screen with retry support
 - Responsive terminal resizing
@@ -191,7 +191,7 @@ Place shared settings in `~/.config/lazyboards/config.yml` for options that appl
 | `session_max_length` | int | `40` | Max characters for the `{session}` template variable |
 | `working_label` | string | `"Working"` | Label that shows a working indicator on cards |
 | `mouse` | bool | `true` | Enable mouse support |
-| `cenci` | bool | `true` | Enable live agent status badges + status-bar counts (requires the cenci-watch daemon; silently off when absent) |
+| `cenci` | bool | `true` | Enable the cenci-watch connection for tmux agents and live dispatch state. Herdr agent discovery works independently. |
 | `update_check` | bool | `true` | Check for newer lazyboards releases on startup and show a sticky notice when one is available |
 | `system_usage` | bool | `true` | Show live host CPU and memory usage in the status bar (Linux only; see [System Usage Segment](#system-usage-segment)) |
 | `layout` | string | `auto` | `auto`, `compact` or `wide`: `auto` switches to the single-pane [compact layout](#compact-layout) below 80 columns; `compact` or `wide` force one layout at any width (local config over global; any other value is rejected at startup, naming the file) |
@@ -509,7 +509,7 @@ Custom inline actions bound via `keymaps.git_panel` honor `board`/`card`/`pr` sc
 
 At the left of the status bar, an always-visible prefix summarizes the whole repository: agent-status counts (`▶N` running, `!N` awaiting input) followed by the repo-wide open-PR total (` N`, using the same PR glyph shown on cards). Each token is omitted when its count is zero, and the prefix disappears entirely when all are zero. Because the prefix is reserved before anything else, it stays visible through timed status messages and is never truncated to make room for hints or the right-aligned git/dispatch/system-usage segments.
 
-The agent counts cover every window the cenci-watch daemon tracks — across all tmux sessions, whether or not a window's name joins to a card on the board. (The `A` agents modal, by contrast, is scoped to this instance's own tmux session, so its row count may be smaller than the status-bar total.) The PR total counts every open PR in the repository — the same set the `P` [open-PR list](#pull-requests) shows — not just PRs linked to cards. Until the first repo-wide listing succeeds (or if it isn't available), the PR token falls back to the card-linked sum; afterwards a failed refresh keeps the last known total rather than dropping the token.
+Agent counts use the same scope as the `A` list, including agents without a matching card. The PR total counts every open PR in the repository — the same set the `P` [open-PR list](#pull-requests) shows — not just PRs linked to cards. Until the first repo-wide listing succeeds (or if it isn't available), the PR token falls back to the card-linked sum; afterwards a failed refresh keeps the last known total rather than dropping the token.
 
 ### Git Status Segment
 
@@ -519,7 +519,7 @@ The segment refreshes on board start, after every board refresh, after any succe
 
 ### Dispatch Status Segment
 
-When the cenci-watch daemon reports the background dispatch loop enabled, the status bar shows a `⟳ dispatch` segment, right-aligned to the left of the git segment (see [Git Status Segment](#git-status-segment) for priority rules — the dispatch segment is dropped ahead of the filter and git segments on narrow terminals). It's sourced live from the same watcher subscription that drives agent-status badges, so it appears and disappears immediately as the loop is toggled or the daemon becomes unreachable — no restart needed. If the last dispatch pass failed, the segment renders in red instead of its normal color. A single transient watcher reconnect blip is tolerated and does not clear the segment; it only clears after a second consecutive watcher error with no successful reconnect in between.
+When the cenci-watch daemon reports the background dispatch loop enabled, the status bar shows a `⟳ dispatch` segment, right-aligned to the left of the git segment (see [Git Status Segment](#git-status-segment) for priority rules — the dispatch segment is dropped ahead of the filter and git segments on narrow terminals). It's sourced live from the cenci-watch subscription, so it appears and disappears immediately as the loop is toggled or the daemon becomes unreachable — no restart needed. If the last dispatch pass failed, the segment renders in red instead of its normal color. A single transient watcher reconnect blip is tolerated and does not clear the segment; it only clears after a second consecutive watcher error with no successful reconnect in between.
 
 Set `LAZYBOARDS_DEBUG_LOG=<path>` to append watcher connection errors (including tolerated blips) to a file at `<path>`, one timestamped line per error — useful for diagnosing daemon connectivity issues. Unset (the default), this is a complete no-op: no file is created and there's no overhead.
 
@@ -663,8 +663,8 @@ config and want the old keys back.
 | `d` | `card.delete` | Delete card permanently (with two-step confirmation) |
 | `P` | `view.pr_list` | Open PRs (all open PRs in the repo) |
 | `m` | `view.milestone_list` | Milestones (all open milestones in the repo) |
-| `A` | `view.agent_list` | (cenci) Agents (cenci-watch windows in this instance's tmux session, labeled `session:index`; `enter` jumps to the tmux window) |
-| `g a` | `nav.agent` | (cenci) Go to agent (jumps straight to the selected card's agent window in this session when there's exactly one; opens a picker when there are several) |
+| `A` | `view.agent_list` | List agents in the current Herdr workspace or tmux session |
+| `g a` | `nav.agent` | Go to the selected card’s agent, with a picker for multiple matches |
 | `/` | `board.search` | Search |
 | `a` | `card.assign` | Assign collaborator |
 | `G` | `view.git_panel` | Git menu |
@@ -787,17 +787,16 @@ leaves the modal open, matching the filter picker's multi-select semantics.
 
 ### Agents
 
-`A` always opens the modal, listing every cenci-watch window in this
-instance's own tmux session (labeled `session:index`) regardless of whether
-it matches a card. `g a` is a smart jump scoped to the selected card: zero
-matching windows shows a status message, exactly one switches the tmux
-client directly (no modal), and several open this same modal scoped to just
-that card's windows.
+`A` lists agents from the terminal host where you launched lazyboards. In tmux it reads cenci-watch windows in the current session, labeled `session:index`. Outside either host it retains the existing cenci-watch list across sessions.
+
+In a Herdr pane, lazyboards automatically reads agents in the pane’s workspace, including when `cenci: false`. Running lazyboards inside tmux nested in Herdr selects tmux. In Herdr, a reported agent title of `42` or `42-refine` links the pane to card #42. Use one workspace per repository when linking by issue number. Agents without a matching card still appear in `A`. An unknown status appears as `?` in the list and contributes no activity badge or count.
+
+Press `Enter` to focus the selected pane or window. From a card, `g a` jumps directly to a single match, opens a picker for several matches, or shows a message when there are none. Dispatch (`D`), tmux window actions, and the cenci cleanup guard continue to use their existing backends.
 
 | Key | Command | Action |
 |-----|---------|--------|
 | `esc` | `agent_list.close` | Cancel |
-| `enter` | `agent_list.go_to_window` | Go to tmux window |
+| `enter` | `agent_list.go_to_window` | Focus the selected pane or window |
 | `j` / `down` (↓) | `agent_list.next` | Navigate |
 | `k` / `up` (↑) | `agent_list.prev` | Navigate |
 

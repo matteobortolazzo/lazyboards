@@ -14,11 +14,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/google/go-github/v68/github"
 	"github.com/matteobortolazzo/lazyboards/internal/action"
+	"github.com/matteobortolazzo/lazyboards/internal/agenthost"
 	"github.com/matteobortolazzo/lazyboards/internal/auth"
 	"github.com/matteobortolazzo/lazyboards/internal/cenciwatch"
 	"github.com/matteobortolazzo/lazyboards/internal/config"
 	"github.com/matteobortolazzo/lazyboards/internal/debuglog"
 	gitdetect "github.com/matteobortolazzo/lazyboards/internal/git"
+	"github.com/matteobortolazzo/lazyboards/internal/herdr"
 	"github.com/matteobortolazzo/lazyboards/internal/provider"
 	"github.com/matteobortolazzo/lazyboards/internal/sysstat"
 	"github.com/shurcooL/githubv4"
@@ -504,7 +506,13 @@ func main() {
 	// instead of writing the file and refreshing the previous repository.
 	board.providerFactory = providerFactory
 	// Scope the agents list to this instance's own tmux session (#410).
-	board.tmuxSession = resolveTmuxSession(action.DefaultExecutor{})
+	board.herdrHost = agenthost.InHerdr()
+	if board.herdrHost {
+		board.herdrWatcher = herdr.NewWatcher()
+		defer func() { _ = board.herdrWatcher.Close() }()
+	} else {
+		board.tmuxSession = resolveTmuxSession(action.DefaultExecutor{})
+	}
 	// trustPath lets in-app config Save() carry trust forward across a
 	// rewrite of the local config file (#568, AC18).
 	board.trustPath = trustPath

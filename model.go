@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"hash/fnv"
 	"io"
 	"sort"
@@ -1012,6 +1011,10 @@ type Board struct {
 	repoLabels                  []string
 	cenciWatcher                cenciwatch.Watcher
 	agentSnapshot               *cenciwatch.StateSnapshot
+	herdrHost                   bool
+	herdrUnavailable            bool
+	herdrWatcher                cenciwatch.Watcher
+	cenciSnapshot               *cenciwatch.StateSnapshot // separate tmux state when displaying Herdr agents
 	agentBackoff                time.Duration
 	cenciWatchConsecutiveErrors int
 	// tmuxSession is the tmux session name this lazyboards instance runs in,
@@ -2389,14 +2392,15 @@ func (b *Board) collectKnownLabels() map[string]bool {
 // active one (running / need_input) wins over any other status, else the first
 // match in snapshot order.
 func (b Board) agentStatusForNumber(number int) *cenciwatch.WindowState {
-	if b.agentSnapshot == nil {
+	snapshot := b.tmuxAgentSnapshot()
+	if snapshot == nil {
 		return nil
 	}
 	num := strconv.Itoa(number)
 	prefix := num + "-"
 	var match *cenciwatch.WindowState
-	for i := range b.agentSnapshot.Windows {
-		w := &b.agentSnapshot.Windows[i]
+	for i := range snapshot.Windows {
+		w := &snapshot.Windows[i]
 		if w.WindowName != num && !strings.HasPrefix(w.WindowName, prefix) {
 			continue
 		}
@@ -2408,6 +2412,31 @@ func (b Board) agentStatusForNumber(number int) *cenciwatch.WindowState {
 		}
 	}
 	return match
+}
+
+// emptyAgentMessage explains an empty agents list or a card jump without a match.
+func (b Board) emptyAgentMessage(cardNumber int) string {
+	message := agentListMsgNoWindows
+	if b.herdrHost {
+		switch {
+		case b.herdrUnavailable:
+			return "Herdr agents unavailable"
+		case b.agentSnapshot == nil:
+			return "Waiting for Herdr..."
+		}
+		message = "No Herdr agents"
+	} else {
+		switch {
+		case b.cenciWatcher == nil:
+			return agentListMsgNotEnabled
+		case b.agentSnapshot == nil:
+			return agentListMsgWaiting
+		}
+	}
+	if cardNumber > 0 {
+		message += " for #" + strconv.Itoa(cardNumber)
+	}
+	return message
 }
 
 // agentListEntries derives the agents list modal rows from the stored
@@ -2460,7 +2489,7 @@ func (b Board) sessionScopedWindows() []cenciwatch.WindowState {
 	if b.agentSnapshot == nil {
 		return nil
 	}
-	if b.tmuxSession == "" {
+	if b.herdrHost || b.tmuxSession == "" {
 		return b.agentSnapshot.Windows
 	}
 	scoped := make([]cenciwatch.WindowState, 0, len(b.agentSnapshot.Windows))
@@ -2491,33 +2520,31 @@ func ticketNumberFromWindowName(name string) (int, bool) {
 	return n, true
 }
 
-// switchToAgentWindow points tmux at the given agent window: select-window
-// makes it the session's current window (this works even when that session is
-// not attached), then switch-client moves the running client to the session.
-// Both targets are shell-escaped — session and window identifiers originate
-// outside the app (tmux state via the cenci-watch daemon) and are untrusted
-// (docs/shell-and-url-safety.md). On failure tmux's stderr is returned as the
-// error when present, since it names the actual problem (e.g. "no current
-// client" when running outside tmux).
-func (b Board) switchToAgentWindow(w cenciwatch.WindowState) error {
+// focusAgent runs Herdr outside the update loop, or selects the tmux window
+// and switches the client to its session.
+func (b *Board) focusAgent(w cenciwatch.WindowState) tea.Cmd {
+	if b.herdrHost {
+		return focusHerdrAgentCmd(w)
+	}
 	target := action.ShellEscape(w.Session + ":" + w.WindowIndex)
 	session := action.ShellEscape(w.Session)
-	stderr, err := b.executor.RunShell("tmux select-window -t " + target + " && tmux switch-client -t " + session)
+	output, err := b.executor.RunShell("tmux select-window -t " + target + " && tmux switch-client -t " + session)
 	if err != nil {
-		if msg := strings.TrimSpace(stderr); msg != "" {
-			return errors.New(msg)
+		message := strings.TrimSpace(output)
+		if message == "" {
+			message = err.Error()
 		}
-		return err
+		return b.statusBar.SetTimedMessage("Error: "+message, StatusError, statusMessageDuration)
 	}
-	return nil
+	return b.statusBar.SetTimedMessage("Switched to "+w.WindowName, StatusSuccess, statusMessageDuration)
 }
 
-// agentWindowRef is the "session:index" reference shown for a window in the
-// agents modal, so agents are identifiable by their tmux location (matching
-// cenci's own status output). Missing pieces degrade gracefully: a paneless
-// window with no tmux session/index yields "".
+// agentWindowRef identifies an agent in the modal by its Herdr pane ID or
+// its tmux session and window index.
 func agentWindowRef(w cenciwatch.WindowState) string {
 	switch {
+	case w.HerdrPaneID != "":
+		return w.HerdrPaneID
 	case w.Session != "" && w.WindowIndex != "":
 		return w.Session + ":" + w.WindowIndex
 	case w.Session != "":
@@ -2641,6 +2668,9 @@ func (b Board) startupCmds() tea.Cmd {
 	if b.cenciWatcher != nil {
 		cmd = tea.Batch(cmd, subscribeCenciWatchCmd(b.cenciWatcher))
 	}
+	if b.herdrWatcher != nil {
+		cmd = tea.Batch(cmd, readHerdrAgents(b.herdrWatcher))
+	}
 	if b.gitReader != nil {
 		cmd = tea.Batch(cmd, fetchGitStatusCmd(b.gitReader, "."), scheduleGitStatusTick(b))
 	}
@@ -2650,4 +2680,11 @@ func (b Board) startupCmds() tea.Cmd {
 		cmd = tea.Batch(cmd, checkForUpdateCmd(lazyboardsRepoOwner, lazyboardsRepoName))
 	}
 	return cmd
+}
+
+func (b Board) tmuxAgentSnapshot() *cenciwatch.StateSnapshot {
+	if b.herdrHost {
+		return b.cenciSnapshot
+	}
+	return b.agentSnapshot
 }

@@ -922,24 +922,11 @@ func (b Board) handleAgentJumpKey(card Card) (tea.Model, tea.Cmd) {
 	windows := b.cardAgentWindows(card.Number)
 	switch len(windows) {
 	case 0:
-		// Full cenciwatch state precedence, matching viewAgentListModal:
-		// "no windows for this card" is only true when a daemon snapshot is
-		// actually connected — otherwise report the real reason.
-		msg := fmt.Sprintf("%s for #%d", agentListMsgNoWindows, card.Number)
-		switch {
-		case b.cenciWatcher == nil:
-			msg = agentListMsgNotEnabled
-		case b.agentSnapshot == nil:
-			msg = agentListMsgWaiting
-		}
+		msg := b.emptyAgentMessage(card.Number)
 		cmd := b.statusBar.SetTimedMessage(msg, StatusInfo, statusMessageDuration)
 		return b, cmd
 	case 1:
-		if err := b.switchToAgentWindow(windows[0]); err != nil {
-			cmd := b.statusBar.SetTimedMessage("Error: "+err.Error(), StatusError, statusMessageDuration)
-			return b, cmd
-		}
-		cmd := b.statusBar.SetTimedMessage("Switched to "+windows[0].WindowName, StatusSuccess, statusMessageDuration)
+		cmd := b.focusAgent(windows[0])
 		return b, cmd
 	default:
 		b.enterAgentListForCard(card.Number)
@@ -991,12 +978,7 @@ func (b Board) handleAgentListModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if len(entries) == 0 || b.agentList.cursor >= len(entries) {
 				return b, nil
 			}
-			w := entries[b.agentList.cursor].window
-			if err := b.switchToAgentWindow(w); err != nil {
-				cmd := b.statusBar.SetTimedMessage("Error: "+err.Error(), StatusError, statusMessageDuration)
-				return b, cmd
-			}
-			cmd := b.statusBar.SetTimedMessage("Switched to "+w.WindowName, StatusSuccess, statusMessageDuration)
+			cmd := b.focusAgent(entries[b.agentList.cursor].window)
 			return b, cmd
 		case keymap.CommandAgentListNext:
 			b.agentList.cursor = moveCursor(b.agentList.cursor, len(entries), true)
