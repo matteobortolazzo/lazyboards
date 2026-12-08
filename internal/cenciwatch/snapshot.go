@@ -47,6 +47,8 @@ type DispatchState struct {
 type WindowState struct {
 	// HerdrPaneID identifies a Herdr-sourced pane and is never read from cenci.
 	HerdrPaneID string `json:"-"`
+	// HerdrRepo is the detected GitHub origin of the agent’s checkout (owner/repo).
+	HerdrRepo string `json:"-"`
 	// Session is the tmux session name the window belongs to.
 	Session string `json:"session"`
 	// WindowIndex is the window's index within its session, as a string.

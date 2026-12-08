@@ -342,3 +342,26 @@ func TestCommonDirAbs(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveConfigPathRelativePointers(t *testing.T) {
+	root := t.TempDir()
+	worktree := filepath.Join(root, "worktree")
+	if err := os.Mkdir(worktree, 0700); err != nil {
+		t.Fatal(err)
+	}
+	gitFile := filepath.Join(worktree, ".git")
+	if err := os.WriteFile(gitFile, []byte("gitdir: ../repo/.git/worktrees/topic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	common := filepath.Join(root, "repo", ".git")
+	gitDir := filepath.Join(common, "worktrees", "topic")
+	if err := os.MkdirAll(gitDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gitDir, "commondir"), []byte("../.."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := ResolveConfigPath(gitFile); got != filepath.Join(common, "config") {
+		t.Errorf("config = %q", got)
+	}
+}

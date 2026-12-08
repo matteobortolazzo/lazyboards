@@ -789,7 +789,7 @@ leaves the modal open, matching the filter picker's multi-select semantics.
 
 `A` lists agents from the terminal host where you launched lazyboards. In tmux it reads cenci-watch windows in the current session, labeled `session:index`. Outside either host it retains the existing cenci-watch list across sessions.
 
-In a Herdr pane, lazyboards automatically reads agents in the pane’s workspace, including when `cenci: false`. Running lazyboards inside tmux nested in Herdr selects tmux. In Herdr, a reported agent title of `42` or `42-refine` links the pane to card #42. Use one workspace per repository when linking by issue number. Agents without a matching card still appear in `A`. An unknown status appears as `?` in the list and contributes no activity badge or count.
+In a Herdr pane, lazyboards automatically reads agents in the pane’s workspace, including when `cenci: false`. Running lazyboards inside tmux nested in Herdr selects tmux. A Herdr agent links to card #42 when its working directory belongs to the board’s GitHub repository and its reported title is `42` or begins with `42-`, such as `42-refine`. Agents from other repositories and panes with no identifiable checkout still appear in `A`. An unknown status appears as `?` in the list and contributes no activity badge or count.
 
 Press `Enter` to focus the selected pane or window. From a card, `g a` jumps directly to a single match, opens a picker for several matches, or shows a message when there are none. Dispatch (`D`), tmux window actions, and the cenci cleanup guard continue to use their existing backends.
 

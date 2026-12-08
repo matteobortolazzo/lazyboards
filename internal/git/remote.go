@@ -53,6 +53,13 @@ func CommonDir(gitPath string) (string, bool) {
 	}
 	gitDir := strings.TrimSpace(strings.TrimPrefix(line, prefix))
 
+	if gitDir == "" {
+		return "", false
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(filepath.Dir(gitPath), gitDir)
+	}
+
 	commonDir := gitDir
 	if commondirContent, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
 		commonDir = filepath.Join(gitDir, strings.TrimSpace(string(commondirContent)))

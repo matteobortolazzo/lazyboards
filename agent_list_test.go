@@ -851,7 +851,7 @@ func TestHelp_ListsAgentListKeybindings(t *testing.T) {
 
 	content := b.buildHelpContent()
 
-	agentsIdx := strings.Index(content, "\nAgents (cenci)\n")
+	agentsIdx := strings.Index(content, "\nAgents\n")
 	if agentsIdx == -1 {
 		t.Fatal("buildHelpContent() should contain an 'Agents' section header")
 	}
@@ -975,11 +975,11 @@ func TestAgentList_View_RowClamp_CutsTrailingCardSuffixNotLeadingColumns(t *test
 
 func TestHerdrAgentNavigation(t *testing.T) {
 	t.Setenv("HERDR_BIN_PATH", "/apps/Herdr CLI/herdr")
-	w := cenciwatch.WindowState{HerdrPaneID: "ws-2:pane-3", WindowName: "42-review", Agent: "codex", Status: "unknown"}
+	w := cenciwatch.WindowState{HerdrPaneID: "ws-2:pane-3", HerdrRepo: "org/project", WindowName: "42-review", Agent: "codex", Status: "unknown"}
 	for _, menu := range []bool{false, true} {
 		fe := &action.FakeExecutor{}
 		b := newAgentListBoard(t, fe, []cenciwatch.WindowState{w})
-		b.herdrHost = true
+		b.herdrHost, b.repoOwner, b.repoName = true, "org", "project"
 		if menu {
 			b = sendKey(t, b, keyMsg("A"))
 			view := b.View()
@@ -1029,5 +1029,25 @@ func TestHerdrSnapshotDoesNotSupplyTmuxCleanupTargets(t *testing.T) {
 	b.cenciSnapshot = &cenciwatch.StateSnapshot{Windows: []cenciwatch.WindowState{{WindowName: "42-tmux", Status: "need-input"}}}
 	if !b.agentSessionBusy(42) || b.resolveWindowName(42, "Review") != "42-tmux" {
 		t.Fatal("cleanup and {window} must use the tmux agent even while displaying Herdr")
+	}
+}
+
+func TestHerdrCardLinksFollowBoardRepository(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, []cenciwatch.WindowState{
+		{WindowName: "42-ours", HerdrRepo: "ORG/project"},
+		{WindowName: "42-theirs", HerdrRepo: "org/other"},
+		{WindowName: "42-unknown"},
+	})
+	b.herdrHost, b.repoOwner, b.repoName = true, "org", "project"
+	rows := b.agentListEntries()
+	if len(rows) != 3 || rows[0].cardNumber != 42 || rows[1].cardNumber != 0 || rows[2].cardNumber != 0 {
+		t.Fatalf("incorrect workspace list associations: %+v", rows)
+	}
+	for repo, want := range map[string]string{"project": "42-ours", "other": "42-theirs"} {
+		b.repoName = repo
+		matches := b.cardAgentWindows(42)
+		if len(matches) != 1 || matches[0].WindowName != want {
+			t.Fatalf("card #42 in %s matched %+v", repo, matches)
+		}
 	}
 }

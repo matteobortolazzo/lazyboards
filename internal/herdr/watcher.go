@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/matteobortolazzo/lazyboards/internal/cenciwatch"
+	gitdetect "github.com/matteobortolazzo/lazyboards/internal/git"
 )
 
 // Executable selects the hosting Herdr installation, including installations
@@ -72,12 +73,14 @@ func decodeAgents(output []byte, workspace string) (*cenciwatch.StateSnapshot, e
 		Result struct {
 			Type   string `json:"type"`
 			Agents []struct {
-				Name      string `json:"name"`
-				Agent     string `json:"agent"`
-				Title     string `json:"title"`
-				Status    string `json:"agent_status"`
-				Workspace string `json:"workspace_id"`
-				Pane      string `json:"pane_id"`
+				CWD           string `json:"cwd"`
+				ForegroundCWD string `json:"foreground_cwd"`
+				Name          string `json:"name"`
+				Agent         string `json:"agent"`
+				Title         string `json:"title"`
+				Status        string `json:"agent_status"`
+				Workspace     string `json:"workspace_id"`
+				Pane          string `json:"pane_id"`
 			} `json:"agents"`
 		} `json:"result"`
 	}
@@ -88,6 +91,7 @@ func decodeAgents(output []byte, workspace string) (*cenciwatch.StateSnapshot, e
 		return nil, errors.New("invalid Herdr agent list response")
 	}
 	snapshot := &cenciwatch.StateSnapshot{}
+	repoByDir := make(map[string]string)
 	for _, a := range response.Result.Agents {
 		if a.Workspace == "" || a.Workspace != workspace || a.Pane == "" {
 			continue
@@ -111,7 +115,54 @@ func decodeAgents(output []byte, workspace string) (*cenciwatch.StateSnapshot, e
 		case "idle", "done":
 			status = a.Status
 		}
-		snapshot.Windows = append(snapshot.Windows, cenciwatch.WindowState{WindowName: name, Agent: a.Agent, Status: status, HerdrPaneID: a.Pane})
+		dir := a.ForegroundCWD
+		if dir == "" {
+			dir = a.CWD
+		}
+		repo, cached := repoByDir[dir]
+		if !cached {
+			repo = checkoutRepository(dir)
+			repoByDir[dir] = repo
+		}
+		snapshot.Windows = append(snapshot.Windows, cenciwatch.WindowState{
+			WindowName: name, Agent: a.Agent, Status: status,
+			HerdrPaneID: a.Pane, HerdrRepo: repo,
+		})
 	}
 	return snapshot, nil
+}
+
+// checkoutRepository reads the nearest checkout, including linked worktrees.
+// An inner checkout with no GitHub origin must never join its parent's cards.
+func checkoutRepository(dir string) string {
+	if !filepath.IsAbs(dir) {
+		return ""
+	}
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return ""
+	}
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return ""
+	}
+	for {
+		gitPath := filepath.Join(dir, ".git")
+		_, err := os.Lstat(gitPath)
+		if err == nil {
+			config := gitdetect.ResolveConfigPath(gitPath)
+			if info, err := os.Stat(config); err == nil && info.Mode().IsRegular() {
+				remote := gitdetect.DetectRemote(config)
+				if remote.Provider == "github" {
+					return remote.Repo
+				}
+			}
+			return ""
+		}
+		parent := filepath.Dir(dir)
+		if !os.IsNotExist(err) || parent == dir {
+			return ""
+		}
+		dir = parent
+	}
 }
