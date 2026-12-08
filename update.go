@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/matteobortolazzo/lazyboards/internal/action"
+	"github.com/matteobortolazzo/lazyboards/internal/cenciwatch"
 	"github.com/matteobortolazzo/lazyboards/internal/config"
 	"github.com/matteobortolazzo/lazyboards/internal/debuglog"
 	"github.com/matteobortolazzo/lazyboards/internal/keymap"
@@ -43,8 +44,20 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case cleanupFollowUpTickMsg:
 		return b.handleCleanupFollowUpTick(msg)
 
+	case herdrSnapshotMsg:
+		b.herdrUnavailable = msg.err != nil
+		b.setVisibleAgents(msg.snapshot)
+		if b.herdrWatcher == nil {
+			return b, nil
+		}
+		return b, readHerdrAgents(b.herdrWatcher)
+
 	case agentSnapshotMsg:
-		b.agentSnapshot = msg.snapshot
+		if b.herdrHost {
+			b.cenciSnapshot = msg.snapshot
+		} else {
+			b.setVisibleAgents(msg.snapshot)
+		}
 		// Reset the backoff to the zero sentinel so the ladder restarts at the
 		// initial delay (1s) on the next error, not a doubled value.
 		b.agentBackoff = 0
@@ -53,25 +66,6 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// (tolerated) strike, not a continuation of a prior run of errors.
 		b.cenciWatchConsecutiveErrors = 0
 		b.statusBar.SetDispatchStatus(formatDispatchSegment(msg.snapshot.Dispatch))
-		// Live snapshots can shrink the agents list while its modal is open;
-		// clamp at the mutation site (docs/list-cursor-invariants.md) and
-		// keep the hints in step with the empty/non-empty branch the view
-		// renders (docs/view-state-consistency.md) — a list that empties
-		// mid-open must stop hinting enter/j/k, and vice versa.
-		if b.mode == agentListMode {
-			n := len(b.agentListEntries())
-			if b.agentList.cursor >= n {
-				b.agentList.cursor = n - 1
-				if b.agentList.cursor < 0 {
-					b.agentList.cursor = 0
-				}
-			}
-			hints := b.agentListHints()
-			if n == 0 {
-				hints = b.agentListEmptyHints()
-			}
-			b.statusBar.SetActionHints(hints)
-		}
 		if b.cenciWatcher == nil {
 			return b, nil
 		}
@@ -1070,7 +1064,7 @@ func cleanupCircuitBreakerTripped(cmdCount, trackedCount int) bool {
 // never fires against stale "not busy" information. Always false when
 // cenci is off/absent (no watcher configured).
 func (b *Board) agentSessionBusy(cardNum int) bool {
-	if b.cenciWatcher != nil && b.agentSnapshot == nil {
+	if b.cenciWatcher != nil && b.tmuxAgentSnapshot() == nil {
 		return true
 	}
 	ws := b.agentStatusForNumber(cardNum)
@@ -1791,4 +1785,22 @@ func (b *Board) closeHelp() {
 		b.detailFocused = true
 	}
 	b.restoreFocusHints()
+}
+
+func (b *Board) setVisibleAgents(snapshot *cenciwatch.StateSnapshot) {
+	b.agentSnapshot = snapshot
+	// Live snapshots can shrink the agents list while its modal is open;
+	// clamp at the mutation site (docs/list-cursor-invariants.md) and
+	// keep the hints in step with the empty/non-empty branch the view
+	// renders (docs/view-state-consistency.md) — a list that empties
+	// mid-open must stop hinting enter/j/k, and vice versa.
+	if b.mode == agentListMode {
+		n := len(b.agentListEntries())
+		b.agentList.cursor = clampCursorToLength(b.agentList.cursor, n)
+		hints := b.agentListHints()
+		if n == 0 {
+			hints = b.agentListEmptyHints()
+		}
+		b.statusBar.SetActionHints(hints)
+	}
 }

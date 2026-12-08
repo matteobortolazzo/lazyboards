@@ -972,3 +972,62 @@ func TestAgentList_View_RowClamp_CutsTrailingCardSuffixNotLeadingColumns(t *test
 		t.Errorf("row content width = %d, want <= 56 (modalWidth 60 - 4)", w)
 	}
 }
+
+func TestHerdrAgentNavigation(t *testing.T) {
+	t.Setenv("HERDR_BIN_PATH", "/apps/Herdr CLI/herdr")
+	w := cenciwatch.WindowState{HerdrPaneID: "ws-2:pane-3", WindowName: "42-review", Agent: "codex", Status: "unknown"}
+	for _, menu := range []bool{false, true} {
+		fe := &action.FakeExecutor{}
+		b := newAgentListBoard(t, fe, []cenciwatch.WindowState{w})
+		b.herdrHost = true
+		if menu {
+			b = sendKey(t, b, keyMsg("A"))
+			view := b.View()
+			for _, s := range []string{"? " + w.HerdrPaneID, w.WindowName, "#42"} {
+				if !strings.Contains(view, s) {
+					t.Fatalf("Herdr row missing %q in %s", s, view)
+				}
+			}
+			b = sendKey(t, b, arrowMsg(tea.KeyEnter))
+		} else {
+			b = sendKeys(t, b, "g", "a")
+		}
+		if b.mode != normalMode || strings.Join(fe.RunShellCalls, "\n") != "'/apps/Herdr CLI/herdr' agent focus 'ws-2:pane-3'" {
+			t.Errorf("Herdr jump (menu=%t) ended in mode %d, commands %q", menu, b.mode, fe.RunShellCalls)
+		}
+	}
+}
+
+func TestHerdrEmptyAgentStates(t *testing.T) {
+	for _, tc := range []struct {
+		want        string
+		snapshot    *cenciwatch.StateSnapshot
+		unavailable bool
+	}{
+		{"Waiting for Herdr", nil, false},
+		{"Herdr agents unavailable", nil, true},
+		{"No Herdr agents", &cenciwatch.StateSnapshot{}, false},
+	} {
+		b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+		b.herdrHost, b.herdrUnavailable = true, tc.unavailable
+		b.herdrWatcher = &cenciwatch.FakeWatcher{}
+		b.cenciWatcher, b.agentSnapshot = nil, tc.snapshot
+		modal := sendKey(t, b, keyMsg("A"))
+		jump := sendKeys(t, b, "g", "a")
+		if !strings.Contains(modal.View(), tc.want) || !strings.Contains(jump.statusBar.View(200, 0, 0), tc.want) {
+			t.Errorf("wanted %q on both surfaces, got modal %q, jump %q", tc.want, modal.View(), jump.statusBar.View(200, 0, 0))
+		}
+	}
+}
+
+func TestHerdrSnapshotDoesNotSupplyTmuxCleanupTargets(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, []cenciwatch.WindowState{{WindowName: "42-herdr", Status: "idle"}})
+	b.herdrHost = true
+	if !b.agentSessionBusy(42) {
+		t.Fatal("cleanup allowed before the tmux watcher delivered a snapshot")
+	}
+	b.cenciSnapshot = &cenciwatch.StateSnapshot{Windows: []cenciwatch.WindowState{{WindowName: "42-tmux", Status: "need-input"}}}
+	if !b.agentSessionBusy(42) || b.resolveWindowName(42, "Review") != "42-tmux" {
+		t.Fatal("cleanup and {window} must use the tmux agent even while displaying Herdr")
+	}
+}

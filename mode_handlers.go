@@ -922,16 +922,7 @@ func (b Board) handleAgentJumpKey(card Card) (tea.Model, tea.Cmd) {
 	windows := b.cardAgentWindows(card.Number)
 	switch len(windows) {
 	case 0:
-		// Full cenciwatch state precedence, matching viewAgentListModal:
-		// "no windows for this card" is only true when a daemon snapshot is
-		// actually connected — otherwise report the real reason.
-		msg := fmt.Sprintf("%s for #%d", agentListMsgNoWindows, card.Number)
-		switch {
-		case b.cenciWatcher == nil:
-			msg = agentListMsgNotEnabled
-		case b.agentSnapshot == nil:
-			msg = agentListMsgWaiting
-		}
+		msg := b.emptyAgentMessage(card.Number)
 		cmd := b.statusBar.SetTimedMessage(msg, StatusInfo, statusMessageDuration)
 		return b, cmd
 	case 1:

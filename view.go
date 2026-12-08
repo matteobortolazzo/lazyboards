@@ -2664,16 +2664,9 @@ func (b Board) viewAgentListModal() string {
 	lines = append(lines, "")
 
 	entries := b.agentListEntries()
-	disconnected := b.agentSnapshot != nil && b.cenciWatchConsecutiveErrors >= cenciWatchClearThreshold
+	disconnected := !b.herdrHost && b.agentSnapshot != nil && b.cenciWatchConsecutiveErrors >= cenciWatchClearThreshold
 	if len(entries) == 0 {
-		switch {
-		case b.cenciWatcher == nil:
-			lines = append(lines, agentListMsgNotEnabled)
-		case b.agentSnapshot == nil:
-			lines = append(lines, agentListMsgWaiting)
-		default:
-			lines = append(lines, agentListMsgNoWindows)
-		}
+		lines = append(lines, b.emptyAgentMessage(0))
 	} else {
 		noteLines := 0
 		if disconnected {
@@ -2690,7 +2683,9 @@ func (b Board) viewAgentListModal() string {
 		for i := start; i < end; i++ {
 			entry := entries[i]
 			symbol := agentStatusSymbol(entry.window.Status)
-			if symbol == "" {
+			if b.herdrHost && entry.window.Status == "unknown" {
+				symbol = "?"
+			} else if symbol == "" {
 				// The modal lists every window, so idle/unknown (badge-less
 				// elsewhere) still gets a neutral marker to keep rows aligned.
 				symbol = "·"
@@ -2845,10 +2840,11 @@ func (b Board) viewDispatchModal() string {
 // than rendering a silently-stale live value; a later successful snapshot
 // resets the counter (update.go) and flips the source back to live.
 func (b Board) dispatchLoopSource() (*cenciwatch.DispatchState, string) {
-	if b.agentSnapshot != nil &&
-		b.agentSnapshot.Dispatch != nil &&
+	snapshot := b.tmuxAgentSnapshot()
+	if snapshot != nil &&
+		snapshot.Dispatch != nil &&
 		b.cenciWatchConsecutiveErrors < cenciWatchClearThreshold {
-		return b.agentSnapshot.Dispatch, ""
+		return snapshot.Dispatch, ""
 	}
 	return b.dispatch.loop, b.dispatch.loopErr
 }

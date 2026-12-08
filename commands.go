@@ -43,6 +43,18 @@ func subscribeCenciWatchCmd(w cenciwatch.Watcher) tea.Cmd {
 	}
 }
 
+type herdrSnapshotMsg struct {
+	snapshot *cenciwatch.StateSnapshot
+	err      error
+}
+
+func readHerdrAgents(w cenciwatch.Watcher) tea.Cmd {
+	return func() tea.Msg {
+		snapshot, err := w.ReadNext()
+		return herdrSnapshotMsg{snapshot, err}
+	}
+}
+
 // fetchBoardCmd returns a tea.Cmd that fetches board data from the provider,
 // and, when includeMetadata is true, concurrently fetches collaborators, the
 // authenticated user, and repo labels too. When includeMetadata is false,
