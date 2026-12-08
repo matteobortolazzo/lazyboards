@@ -30,11 +30,14 @@ var boardCommands = []Command{
 	{CommandViewAgentList, "Agents (cenci)"},
 	{CommandViewGitPanel, "Git menu"},
 	{CommandViewDispatch, "Dispatch (cenci)"},
+	{CommandViewActionMenu, "Menu"},
 	{CommandNavReference, "Go to reference"},
 	{CommandNavAgent, "Go to agent (cenci)"},
 	{CommandNavDetailFocus, "Detail panel"},
 	{CommandNavCursorDown, "Navigate cards"},
 	{CommandNavCursorUp, "Navigate cards"},
+	{CommandNavCursorFirst, "First/last card"},
+	{CommandNavCursorLast, "First/last card"},
 	{CommandNavColumnNext, "Switch columns"},
 	{CommandNavColumnPrev, "Switch columns"},
 	{CommandNavColumn1, "Jump to column 1"},
@@ -49,6 +52,8 @@ var boardCommands = []Command{
 	{CommandDetailBlur, "Back to card list"},
 	{CommandDetailScrollDown, "Scroll body"},
 	{CommandDetailScrollUp, "Scroll body"},
+	{CommandDetailPageDown, "Page body"},
+	{CommandDetailPageUp, "Page body"},
 }
 
 var catalog []Command

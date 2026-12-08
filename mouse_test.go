@@ -275,7 +275,9 @@ func renderedTabZones(b Board) []tabHitZone {
 
 // newMouseEnabledBoardWithColumns builds a mouse-enabled, loaded Board with
 // the given columns (title + card count only -- card contents don't matter
-// for tab-bar rendering) at the given width.
+// for tab-bar rendering) at the given width. The tab-bar rung tests probe the
+// two-pane border title at widths below the compact threshold, so the board is
+// pinned to the wide layout.
 func newMouseEnabledBoardWithColumns(t *testing.T, columns []Column, width int) Board {
 	t.Helper()
 	p := provider.NewFakeProvider()
@@ -297,6 +299,7 @@ func newMouseEnabledBoardWithColumns(t *testing.T, columns []Column, width int) 
 	}
 	board.Width = width
 	board.Height = 40
+	board.layoutPref = layoutWide
 	return board
 }
 

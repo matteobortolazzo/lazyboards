@@ -398,10 +398,12 @@ type hintSpec struct {
 }
 
 // normalHintSpecs curates the normal-mode built-in hints shown in the status
-// bar -- app.help, card.new, card.edit -- matching the plan's "hints stay
-// pixel-identical today" assumption (rendering the whole ~25-key table would
-// be a behavior change deferred to #492/#502).
+// bar -- view.action_menu first (the one hint that survives truncation on a
+// narrow terminal and reaches every other command), then app.help, card.new,
+// card.edit (rendering the whole ~25-key table would be a behavior change
+// deferred to #492/#502).
 var normalHintSpecs = []hintSpec{
+	{desc: "Menu", commands: []keymap.CommandID{keymap.CommandViewActionMenu}},
 	{desc: "Help", commands: []keymap.CommandID{keymap.CommandHelp}},
 	{desc: "New", commands: []keymap.CommandID{keymap.CommandCardNew}},
 	{desc: "Edit", commands: []keymap.CommandID{keymap.CommandCardEdit}},
@@ -409,6 +411,7 @@ var normalHintSpecs = []hintSpec{
 
 // detailHintSpecs curates the detail-focused built-in hints.
 var detailHintSpecs = []hintSpec{
+	{desc: "Menu", commands: []keymap.CommandID{keymap.CommandViewActionMenu}},
 	{desc: "Help", commands: []keymap.CommandID{keymap.CommandHelp}},
 	{desc: "Edit", commands: []keymap.CommandID{keymap.CommandCardEdit}},
 	{desc: "Scroll", commands: []keymap.CommandID{keymap.CommandDetailScrollDown, keymap.CommandDetailScrollUp}, grouped: true},

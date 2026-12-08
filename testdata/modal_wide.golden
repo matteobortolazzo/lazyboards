@@ -1,0 +1,728 @@
+=== create 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                   ╭────────────────────────────────────────────────────────────╮                   
+                   │                                                            │                   
+                   │  New Card                                                  │                   
+                   │                                                            │                   
+                   │  Title:                                                    │                   
+                   │  ┃ Title                                                   │                   
+                   │                                                            │                   
+                   │  Label:                                                    │                   
+                   │  > Label                                                   │                   
+                   │                                                            │                   
+                   │  esc: Cancel | tab: Next | enter: Submit                   │                   
+                   │                                                            │                   
+                   ╰────────────────────────────────────────────────────────────╯                   
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== config 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                             ╭────────────────────────────────────────╮                             
+                             │                                        │                             
+                             │  Configuration                         │                             
+                             │                                        │                             
+                             │  Provider:                             │                             
+                             │  < github >                            │                             
+                             │                                        │                             
+                             │  Repo:                                 │                             
+                             │  > owner/repo                          │                             
+                             │                                        │                             
+                             │  esc: Cancel | tab: Next | enter:      │                             
+                             │  Save                                  │                             
+                             │                                        │                             
+                             ╰────────────────────────────────────────╯                             
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== pr_picker 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                        ╭──────────────────────────────────────────────────╮                        
+                        │                                                  │                        
+                        │  Select PR                                       │                        
+                        │                                                  │                        
+                        │  ◀ #10 PRPICK界a界a界a界a界a界a界a界a ▶          │                        
+                        │                                                  │                        
+                        │  ◀/▶: Cycle | enter: Select | esc: Cancel        │                        
+                        │                                                  │                        
+                        ╰──────────────────────────────────────────────────╯                        
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== help 100x30
+                                                                                                    
+                                                                                                    
+                   ╭────────────────────────────────────────────────────────────╮                   
+                   │                                                            │                   
+                   │  Help — lazyboards dev                                     │                   
+                   │                                                            │                   
+                   │  Normal Mode                                               │                   
+                   │    q            Quit                                       │                   
+                   │    ?            Help                                       │                   
+                   │    c            Configuration                              │                   
+                   │    n            New card                                   │                   
+                   │    e            Edit card                                  │                   
+                   │    o            Open ticket                                │                   
+                   │    p            Open PR                                    │                   
+                   │    x            Close card                                 │                   
+                   │    d            Delete card                                │                   
+                   │    a            Assign                                     │                   
+                   │    r            Refresh                                    │                   
+                   │    /            Search                                     │                   
+                   │    f            Filter                                     │                   
+                   │    s            Sort order                                 │                   
+                   │    P            Open PRs                                   │                   
+                   │    m            Milestones (repo-wide)                     │                   
+                   │  ▼                                                         │                   
+                   │                                                            │                   
+                   │  esc: Close | j/k: Scroll                                  │                   
+                   │                                                            │                   
+                   ╰────────────────────────────────────────────────────────────╯                   
+                                                                                                    
+                                                                                                    
+=== comment 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                   ╭────────────────────────────────────────────────────────────╮                   
+                   │                                                            │                   
+                   │  COMMENT界a界a界a界a界a界a界a界a                           │                   
+                   │                                                            │                   
+                   │  > Comment...                                              │                   
+                   │                                                            │                   
+                   │  esc: Cancel | enter: Submit                               │                   
+                   │                                                            │                   
+                   ╰────────────────────────────────────────────────────────────╯                   
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== delete 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                   ╭────────────────────────────────────────────────────────────╮                   
+                   │                                                            │                   
+                   │  Delete #1 "DELETE界a界a界a界a界a界…" — optional comment:  │                   
+                   │                                                            │                   
+                   │  > Optional comment...                                     │                   
+                   │                                                            │                   
+                   │  esc: Cancel | enter: Continue                             │                   
+                   │                                                            │                   
+                   ╰────────────────────────────────────────────────────────────╯                   
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== filter 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                  ╭──────────────────────────────────────────────────────────────╮                  
+                  │                                                              │                  
+                  │  Filter                                                      │                  
+                  │  Labels                                                      │                  
+                  │  ──────────────────────────────────────────────────────────  │                  
+                  │    FILTER界a界a界a界a界a界a界a界a                            │                  
+                  │                                                              │                  
+                  │  esc: Cancel | h/l: Category | j/k: Navigate                 │                  
+                  │  enter: Select | c: Clear all | /: Search                    │                  
+                  │                                                              │                  
+                  ╰──────────────────────────────────────────────────────────────╯                  
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== assign 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                        ╭──────────────────────────────────────────────────╮                        
+                        │                                                  │                        
+                        │  Assign                                          │                        
+                        │                                                  │                        
+                        │    ASSIGN界a界a界a界a界a界a界a界a                │                        
+                        │    other                                         │                        
+                        │                                                  │                        
+                        │  esc: Cancel | j/k: Navigate | enter: Toggle     │                        
+                        │                                                  │                        
+                        ╰──────────────────────────────────────────────────╯                        
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== git_panel 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                        ╭──────────────────────────────────────────────────╮                        
+                        │                                                  │                        
+                        │  Git Menu                                        │                        
+                        │                                                  │                        
+                        │    P  Push                                       │                        
+                        │    p  Pull (rebase)                              │                        
+                        │    f  Fetch                                      │                        
+                        │    m  Mergetool                                  │                        
+                        │    s  Stash push                                 │                        
+                        │    S  Stash pop                                  │                        
+                        │    x  GITACT界a界a界a界a界a界a界a界a             │                        
+                        │                                                  │                        
+                        │  esc: Cancel | j/k: Navigate | enter: Run        │                        
+                        │                                                  │                        
+                        ╰──────────────────────────────────────────────────╯                        
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== pr_list 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                   ╭────────────────────────────────────────────────────────────╮                   
+                   │                                                            │                   
+                   │  Open Pull Requests                                        │                   
+                   │                                                            │                   
+                   │       #10  PRLIST界a界a界a界a界a界a界a界a  —  Column A …  │                   
+                   │                                                            │                   
+                   │  Loading all open PRs...                                   │                   
+                   │                                                            │                   
+                   │  esc: Cancel | j/k: Navigate | enter: Open                 │                   
+                   │                                                            │                   
+                   ╰────────────────────────────────────────────────────────────╯                   
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== milestones 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+           ╭────────────────────────────────────────────────────────────────────────────╮           
+           │                                                                            │           
+           │  Milestones                                                                │           
+           │                                                                            │           
+           │  MSTONE界a界a界a界a界a界a界…     ▓▓▓▓▓▓░░░░░░   50%  1/2      2030-01-02   │           
+           │  Second                          ▓▓▓▓▓▓▓▓▓▓▓▓  100%  3/3      no due date  │           
+           │                                                                            │           
+           │  esc: Cancel | j/k: Navigate | enter: Filter board | o: Open in browser    │           
+           │                                                                            │           
+           ╰────────────────────────────────────────────────────────────────────────────╯           
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== agents 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                   ╭────────────────────────────────────────────────────────────╮                   
+                   │                                                            │                   
+                   │  Agents                                                    │                   
+                   │                                                            │                   
+                   │    ▶ dev:3  AGENT界a界a界a界a界a界a…  claude               │                   
+                   │                                                            │                   
+                   │  esc: Cancel | j/k: Navigate | enter: Go to window         │                   
+                   │                                                            │                   
+                   ╰────────────────────────────────────────────────────────────╯                   
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== dispatch 100x30
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                ╭─────────────────────────────────────────────────────────────────╮                 
+                │                                                                 │                 
+                │  Agent Dispatch                                                 │                 
+                │                                                                 │                 
+                │  Repo: owner/界a界a界a界a界a界a界a界a                           │                 
+                │  Dir: /tmp/x                                                    │                 
+                │  Enrolled: yes                                                  │                 
+                │                                                                 │                 
+                │  Last run: dispatched                                           │                 
+                │  skipped card because it is blocked skipped card because it is  │                 
+                │  blocked skipped card because it is blocked skipped card        │                 
+                │  because                                                        │                 
+                │  it is blocked                                                  │                 
+                │                                                                 │                 
+                │  Loop: cenci version too old for loop status — upgrade to use   │                 
+                │  this feature                                                   │                 
+                │                                                                 │                 
+                │  esc: Close | enter: Unenroll | o: Dispatch once                │                 
+                │                                                                 │                 
+                ╰─────────────────────────────────────────────────────────────────╯                 
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+=== create 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+               ╭────────────────────────────────────────────────╮               
+               │                                                │               
+               │  New Card                                      │               
+               │                                                │               
+               │  Title:                                        │               
+               │  ┃ Title                                       │               
+               │                                                │               
+               │  Label:                                        │               
+               │  > Label                                       │               
+               │                                                │               
+               │  esc: Cancel | tab: Next | enter: Submit       │               
+               │                                                │               
+               ╰────────────────────────────────────────────────╯               
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== config 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                   ╭────────────────────────────────────────╮                   
+                   │                                        │                   
+                   │  Configuration                         │                   
+                   │                                        │                   
+                   │  Provider:                             │                   
+                   │  < github >                            │                   
+                   │                                        │                   
+                   │  Repo:                                 │                   
+                   │  > owner/repo                          │                   
+                   │                                        │                   
+                   │  esc: Cancel | tab: Next | enter:      │                   
+                   │  Save                                  │                   
+                   │                                        │                   
+                   ╰────────────────────────────────────────╯                   
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== pr_picker 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+              ╭──────────────────────────────────────────────────╮              
+              │                                                  │              
+              │  Select PR                                       │              
+              │                                                  │              
+              │  ◀ #10 PRPICK界a界a界a界a界a界a界a界a ▶          │              
+              │                                                  │              
+              │  ◀/▶: Cycle | enter: Select | esc: Cancel        │              
+              │                                                  │              
+              ╰──────────────────────────────────────────────────╯              
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== help 80x24
+                                                                                
+                                                                                
+         ╭────────────────────────────────────────────────────────────╮         
+         │                                                            │         
+         │  Help — lazyboards dev                                     │         
+         │                                                            │         
+         │  Normal Mode                                               │         
+         │    q            Quit                                       │         
+         │    ?            Help                                       │         
+         │    c            Configuration                              │         
+         │    n            New card                                   │         
+         │    e            Edit card                                  │         
+         │    o            Open ticket                                │         
+         │    p            Open PR                                    │         
+         │    x            Close card                                 │         
+         │    d            Delete card                                │         
+         │    a            Assign                                     │         
+         │  ▼                                                         │         
+         │                                                            │         
+         │  esc: Close | j/k: Scroll                                  │         
+         │                                                            │         
+         ╰────────────────────────────────────────────────────────────╯         
+                                                                                
+                                                                                
+=== comment 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+               ╭────────────────────────────────────────────────╮               
+               │                                                │               
+               │  COMMENT界a界a界a界a界a界a界a界a               │               
+               │                                                │               
+               │  > Comment...                                  │               
+               │                                                │               
+               │  esc: Cancel | enter: Submit                   │               
+               │                                                │               
+               ╰────────────────────────────────────────────────╯               
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== delete 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+               ╭────────────────────────────────────────────────╮               
+               │                                                │               
+               │  Delete #1 "DELETE界a界…" — optional comment:  │               
+               │                                                │               
+               │  > Optional comment...                         │               
+               │                                                │               
+               │  esc: Cancel | enter: Continue                 │               
+               │                                                │               
+               ╰────────────────────────────────────────────────╯               
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== filter 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+        ╭──────────────────────────────────────────────────────────────╮        
+        │                                                              │        
+        │  Filter                                                      │        
+        │  Labels                                                      │        
+        │  ──────────────────────────────────────────────────────────  │        
+        │    FILTER界a界a界a界a界a界a界a界a                            │        
+        │                                                              │        
+        │  esc: Cancel | h/l: Category | j/k: Navigate                 │        
+        │  enter: Select | c: Clear all | /: Search                    │        
+        │                                                              │        
+        ╰──────────────────────────────────────────────────────────────╯        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== assign 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+              ╭──────────────────────────────────────────────────╮              
+              │                                                  │              
+              │  Assign                                          │              
+              │                                                  │              
+              │    ASSIGN界a界a界a界a界a界a界a界a                │              
+              │    other                                         │              
+              │                                                  │              
+              │  esc: Cancel | j/k: Navigate | enter: Toggle     │              
+              │                                                  │              
+              ╰──────────────────────────────────────────────────╯              
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== git_panel 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+              ╭──────────────────────────────────────────────────╮              
+              │                                                  │              
+              │  Git Menu                                        │              
+              │                                                  │              
+              │    P  Push                                       │              
+              │    p  Pull (rebase)                              │              
+              │    f  Fetch                                      │              
+              │    m  Mergetool                                  │              
+              │    s  Stash push                                 │              
+              │    S  Stash pop                                  │              
+              │    x  GITACT界a界a界a界a界a界a界a界a             │              
+              │                                                  │              
+              │  esc: Cancel | j/k: Navigate | enter: Run        │              
+              │                                                  │              
+              ╰──────────────────────────────────────────────────╯              
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== pr_list 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+         ╭────────────────────────────────────────────────────────────╮         
+         │                                                            │         
+         │  Open Pull Requests                                        │         
+         │                                                            │         
+         │       #10  PRLIST界a界a界a界a界a界a界a界a  —  Column A …  │         
+         │                                                            │         
+         │  Loading all open PRs...                                   │         
+         │                                                            │         
+         │  esc: Cancel | j/k: Navigate | enter: Open                 │         
+         │                                                            │         
+         ╰────────────────────────────────────────────────────────────╯         
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== milestones 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+ ╭────────────────────────────────────────────────────────────────────────────╮ 
+ │                                                                            │ 
+ │  Milestones                                                                │ 
+ │                                                                            │ 
+ │  MSTONE界a界a界a界a界a界a界…     ▓▓▓▓▓▓░░░░░░   50%  1/2      2030-01-02   │ 
+ │  Second                          ▓▓▓▓▓▓▓▓▓▓▓▓  100%  3/3      no due date  │ 
+ │                                                                            │ 
+ │  esc: Cancel | j/k: Navigate | enter: Filter board | o: Open in browser    │ 
+ │                                                                            │ 
+ ╰────────────────────────────────────────────────────────────────────────────╯ 
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== agents 80x24
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+         ╭────────────────────────────────────────────────────────────╮         
+         │                                                            │         
+         │  Agents                                                    │         
+         │                                                            │         
+         │    ▶ dev:3  AGENT界a界a界a界a界a界a…  claude               │         
+         │                                                            │         
+         │  esc: Cancel | j/k: Navigate | enter: Go to window         │         
+         │                                                            │         
+         ╰────────────────────────────────────────────────────────────╯         
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+=== dispatch 80x24
+                                                                                
+                                                                                
+      ╭─────────────────────────────────────────────────────────────────╮       
+      │                                                                 │       
+      │  Agent Dispatch                                                 │       
+      │                                                                 │       
+      │  Repo: owner/界a界a界a界a界a界a界a界a                           │       
+      │  Dir: /tmp/x                                                    │       
+      │  Enrolled: yes                                                  │       
+      │                                                                 │       
+      │  Last run: dispatched                                           │       
+      │  skipped card because it is blocked skipped card because it is  │       
+      │  blocked skipped card because it is blocked skipped card        │       
+      │  because                                                        │       
+      │  it is blocked                                                  │       
+      │                                                                 │       
+      │  Loop: cenci version too old for loop status — upgrade to use   │       
+      │  this feature                                                   │       
+      │                                                                 │       
+      │  esc: Close | enter: Unenroll | o: Dispatch once                │       
+      │                                                                 │       
+      ╰─────────────────────────────────────────────────────────────────╯       
+                                                                                
+                                                                                

@@ -63,20 +63,11 @@ func (b Board) View() string {
 		return ""
 	}
 
-	// Outer border consumes 2 chars width, 2 lines height.
+	// Outer border consumes 2 chars width, 2 lines height. The compact layout
+	// has no outer border.
 	innerWidth := b.Width - 2
-
-	// Panel dimensions.
-	panelHeight, leftContentWidth, rightContentWidth := b.layoutDimensions()
-
-	// Set panel border styles based on detail focus.
-	var leftStyle, rightStyle lipgloss.Style
-	if b.detailFocused {
-		leftStyle = leftPanelStyle.BorderForeground(lipgloss.Color("240"))
-		rightStyle = rightPanelStyle.BorderForeground(lipgloss.Color("15"))
-	} else {
-		leftStyle = leftPanelStyle
-		rightStyle = rightPanelStyle
+	if b.compact() {
+		innerWidth = b.Width
 	}
 
 	col := b.Columns[b.ActiveTab]
@@ -99,10 +90,6 @@ func (b Board) View() string {
 			ScrollOffset: col.ScrollOffset,
 		}
 	}
-	leftPanel := b.viewCardList(displayCol, panelHeight, leftContentWidth, leftStyle)
-	rightPanel := b.viewCardDetail(displayCol, rightContentWidth, panelHeight, rightStyle)
-
-	panels := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, rightPanel)
 
 	// Help bar. Session-scoped agent counts (all six statuses) and the
 	// repo-wide open-PR total render as an always-visible prefix.
@@ -123,9 +110,6 @@ func (b Board) View() string {
 		chrome := lipgloss.Width(fmt.Sprintf(closeConfirmPromptFmt, card.Number, "", suffix))
 		helpBar = fmt.Sprintf(closeConfirmPromptFmt, card.Number, fitQuotedTitle(card.Title, innerWidth, chrome), suffix)
 	}
-
-	// Assemble inner content.
-	inner := lipgloss.JoinVertical(lipgloss.Left, panels, helpBar)
 
 	if b.mode == createMode || b.mode == creatingMode {
 		return b.viewCreateModal()
@@ -159,6 +143,10 @@ func (b Board) View() string {
 		return b.viewGitPanelModal()
 	}
 
+	if b.mode == actionMenuMode {
+		return b.viewActionMenuModal()
+	}
+
 	if b.mode == prListMode {
 		return b.viewPRListModal()
 	}
@@ -174,6 +162,29 @@ func (b Board) View() string {
 	if b.mode == dispatchMode {
 		return b.viewDispatchModal()
 	}
+
+	if b.compact() {
+		return b.viewCompact(displayCol, helpBar)
+	}
+
+	// Panel dimensions.
+	panelHeight, leftContentWidth, rightContentWidth := b.layoutDimensions()
+
+	// Set panel border styles based on detail focus.
+	var leftStyle, rightStyle lipgloss.Style
+	if b.detailFocused {
+		leftStyle = leftPanelStyle.BorderForeground(lipgloss.Color("240"))
+		rightStyle = rightPanelStyle.BorderForeground(lipgloss.Color("15"))
+	} else {
+		leftStyle = leftPanelStyle
+		rightStyle = rightPanelStyle
+	}
+	leftPanel := b.viewCardList(displayCol, panelHeight, leftContentWidth, leftStyle)
+	rightPanel := b.viewCardDetail(displayCol, rightContentWidth, panelHeight, rightStyle)
+	panels := lipgloss.JoinHorizontal(lipgloss.Top, leftPanel, rightPanel)
+
+	// Assemble inner content.
+	inner := lipgloss.JoinVertical(lipgloss.Left, panels, helpBar)
 
 	// Render with normal outer border, then replace the top line with the border title.
 	rendered := outerStyle.Width(innerWidth).Render(inner)
@@ -195,6 +206,16 @@ type tabZone struct {
 	label string
 	start int
 	width int
+}
+
+// columnCountSuffix is the count token after a column title, shared by the tab
+// bar and the compact header: "(filtered/total) ●" when fc[i] >= 0 (a filter or
+// search is active), "(total)" otherwise.
+func columnCountSuffix(fc []int, i, total int) string {
+	if fc != nil && i < len(fc) && fc[i] >= 0 {
+		return fmt.Sprintf("(%d/%d) ●", fc[i], total)
+	}
+	return fmt.Sprintf("(%d)", total)
 }
 
 // borderTitleZones runs the same progressive-truncation ladder buildBorderTitle
@@ -235,13 +256,8 @@ func borderTitleZones(columns []Column, totalWidth int, filteredCounts ...[]int)
 		return w
 	}
 
-	// countSuffix returns "(filtered/total) ●" when a filtered count is set,
-	// or "(total)" otherwise.
 	countSuffix := func(i int, total int) string {
-		if fc != nil && i < len(fc) && fc[i] >= 0 {
-			return fmt.Sprintf("(%d/%d) ●", fc[i], total)
-		}
-		return fmt.Sprintf("(%d)", total)
+		return columnCountSuffix(fc, i, total)
 	}
 
 	// Try 1: Full titles.
@@ -392,6 +408,163 @@ func (b *Board) borderTitleCounts() []int {
 		return fc
 	}
 	return nil
+}
+
+// headerZones are the compact header's tap targets: the outer thirds, because
+// a one-cell arrow is not a tappable target. Both are zero-width when there is
+// a single column. The middle third is inert.
+type headerZones struct{ prev, next tabZone }
+
+// compactHeader renders the compact layout's one-row column header,
+// "< <title> <count>  <i>/<n> >", centered between the arrows, and returns the
+// tap zones it implies. It measures and truncates in cells (never runes) and
+// degrades title -> count and position -> position only, so the position
+// survives the narrowest terminals. A single column has no arrows or position.
+func (b Board) compactHeader(width int) (string, headerZones) {
+	col := b.Columns[b.ActiveTab]
+	multi := len(b.Columns) > 1
+	count := columnCountSuffix(b.borderTitleCounts(), b.ActiveTab, len(col.Cards))
+	title := sanitizeSingleLine(col.Title)
+
+	inner, budget := width, width
+	tail := " " + count
+	pos := ""
+	var zones headerZones
+	if multi {
+		pos = fmt.Sprintf("%d/%d", b.ActiveTab+1, len(b.Columns))
+		tail += "  " + pos
+		inner = width - 2  // the arrows
+		budget = inner - 2 // a one-cell margin either side
+		zones = headerZones{
+			prev: tabZone{start: 0, width: width / 3},
+			next: tabZone{start: width - width/3, width: width / 3},
+		}
+	}
+
+	titlePart, rest := "", tail
+	switch tw := budget - lipgloss.Width(tail); {
+	case tw >= 1 && title != "":
+		titlePart = ansi.Truncate(title, tw, "…")
+	case lipgloss.Width(strings.TrimLeft(tail, " ")) <= budget:
+		rest = strings.TrimLeft(tail, " ")
+	case multi:
+		rest = pos
+	}
+	rest = truncateCell(rest, inner-lipgloss.Width(titlePart))
+
+	text := activeBorderTitleStyle.Render(titlePart) + inactiveBorderTitleStyle.Render(rest)
+	left := max(0, (inner-lipgloss.Width(titlePart)-lipgloss.Width(rest))/2)
+	right := max(0, inner-lipgloss.Width(titlePart)-lipgloss.Width(rest)-left)
+	line := strings.Repeat(" ", left) + text + strings.Repeat(" ", right)
+	if multi {
+		line = inactiveBorderTitleStyle.Render("<") + line + inactiveBorderTitleStyle.Render(">")
+	}
+	return line, zones
+}
+
+// compactListBarSpecs and compactDetailBarSpecs curate the compact action bar's
+// buttons for the list and detail screens, in the same curated-label convention
+// as normalHintSpecs: the label is fixed, the command id decides whether the
+// button exists (it is bound) and what a tap dispatches.
+var compactListBarSpecs = []hintSpec{
+	{desc: "Menu", commands: []keymap.CommandID{keymap.CommandViewActionMenu}},
+	{desc: "Search", commands: []keymap.CommandID{keymap.CommandBoardSearch}},
+	{desc: "Filter", commands: []keymap.CommandID{keymap.CommandBoardFilter}},
+	{desc: "Refresh", commands: []keymap.CommandID{keymap.CommandBoardRefresh}},
+	{desc: "Help", commands: []keymap.CommandID{keymap.CommandHelp}},
+}
+
+var compactDetailBarSpecs = []hintSpec{
+	{desc: "Back", commands: []keymap.CommandID{keymap.CommandDetailBlur}},
+	{desc: "Menu", commands: []keymap.CommandID{keymap.CommandViewActionMenu}},
+	{desc: "Edit", commands: []keymap.CommandID{keymap.CommandCardEdit}},
+	{desc: "Open", commands: []keymap.CommandID{keymap.CommandCardOpenTicket}},
+}
+
+// barZone is one tappable action-bar button: its cells (brackets included) and
+// the binding a tap dispatches.
+type barZone struct {
+	tabZone
+	binding keymap.Binding
+}
+
+// compactActionBar renders the compact layout's tappable button row and returns
+// the zones it drew, so hit-testing and rendering share one source. A button
+// exists only when its command is bound (detail table first, then the normal
+// table, on the detail screen), so a tap can never be a no-op; buttons that do
+// not fit are dropped whole from the right. Outside normal mode taps are
+// ignored, so the row stays reserved but blank rather than advertise buttons
+// that do nothing.
+func (b Board) compactActionBar(width int) (string, []barZone) {
+	if b.compactRows().barY < 0 || b.mode != normalMode {
+		return "", nil
+	}
+	specs := compactListBarSpecs
+	if b.compactShowsDetail() {
+		specs = compactDetailBarSpecs
+	}
+	var sb strings.Builder
+	var zones []barZone
+	x := 0
+	for _, spec := range specs {
+		binding, ok := b.barBinding(spec.commands[0])
+		if !ok {
+			continue
+		}
+		label := "[" + spec.desc + "]"
+		gap := 0
+		if x > 0 {
+			gap = 1
+		}
+		w := lipgloss.Width(label)
+		if x+gap+w > width {
+			break
+		}
+		sb.WriteString(strings.Repeat(" ", gap) + hintKeyStyle.Render(label))
+		zones = append(zones, barZone{tabZone: tabZone{label: label, start: x + gap, width: w}, binding: binding})
+		x += gap + w
+	}
+	return sb.String(), zones
+}
+
+// barBinding finds the binding of command id in the active (column-overlaid)
+// tables the compact screen dispatches against: the detail table first, then
+// the normal table, on the detail screen; the normal table alone otherwise.
+func (b Board) barBinding(id keymap.CommandID) (keymap.Binding, bool) {
+	modes := []keymap.Mode{keymap.ModeNormal}
+	if b.compactShowsDetail() {
+		modes = []keymap.Mode{keymap.ModeDetail, keymap.ModeNormal}
+	}
+	for _, mode := range modes {
+		for _, e := range b.keys.Entries(mode, b.activeColumnTitle()) {
+			if e.Binding.Kind == keymap.BindingCommand && e.Binding.Command == id {
+				return e.Binding, true
+			}
+		}
+	}
+	return keymap.Binding{}, false
+}
+
+// viewCompact assembles the single-pane layout: header row, then the card list
+// or the card detail (compactShowsDetail), then the status bar and, when the row
+// map reserves it, the action bar. col is the filter/search-adjusted active
+// column View() already computed.
+func (b Board) viewCompact(col Column, helpBar string) string {
+	rows := b.compactRows()
+	header, _ := b.compactHeader(b.Width)
+	plain := lipgloss.NewStyle()
+	var body string
+	if b.compactShowsDetail() {
+		body = b.viewCardDetail(col, b.Width, rows.bodyH, plain)
+	} else {
+		body = b.viewCardList(col, rows.bodyH, b.Width, plain)
+	}
+	parts := []string{header, body, helpBar}
+	if rows.barY >= 0 {
+		bar, _ := b.compactActionBar(b.Width)
+		parts = append(parts, bar)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, parts...)
 }
 
 // isHiddenLabel returns true if a label should be hidden from the colored dot display.
@@ -1329,15 +1502,34 @@ func (b Board) viewCardDetail(col Column, contentWidth, panelHeight int, style l
 }
 
 func (b Board) renderModal(content string, width int) string {
-	modalStyle := lipgloss.NewStyle().
+	return lipgloss.Place(b.Width, b.Height, lipgloss.Center, lipgloss.Center, b.modalBox(content, width))
+}
+
+// modalBox renders the bordered, padded box renderModal centers, before it is
+// placed on the screen. Hit-testing a modal measures this same string.
+func (b Board) modalBox(content string, width int) string {
+	return lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("15")).
 		Padding(1, 2).
-		Width(width)
-
-	modal := modalStyle.Render(content)
-	return lipgloss.Place(b.Width, b.Height, lipgloss.Center, lipgloss.Center, modal)
+		Width(width).
+		Render(content)
 }
+
+// modalOrigin is the screen cell of box's top-left corner once renderModal
+// has placed it: the centering lipgloss.Place applies (the leftover cells
+// split with the smaller half first). A box larger than the screen is not
+// moved, so its origin is the screen's.
+func (b Board) modalOrigin(box string) (x, y int) {
+	return max(0, (b.Width-lipgloss.Width(box))/2), max(0, (b.Height-lipgloss.Height(box))/2)
+}
+
+// Cells between the modal box's outer corner and its first content cell: the
+// border plus the padding on the left, the border plus the top padding line.
+const (
+	modalContentInsetX = 3
+	modalContentInsetY = 2
+)
 
 func (b Board) viewCreateModal() string {
 	modalWidth := b.createModalWidth()
@@ -1368,7 +1560,7 @@ func (b Board) viewCreateModal() string {
 }
 
 func (b Board) viewConfigModal() string {
-	modalWidth := 40
+	modalWidth := b.modalWidth(configModalWidth)
 	var errLine string
 	if b.validationErr != "" {
 		errLine = "\n" + lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render(b.validationErr)
@@ -1393,7 +1585,7 @@ func (b Board) viewPRPickerModal() string {
 	card := col.Cards[col.Cursor]
 	pr := card.LinkedPRs[b.prPickerIndex]
 
-	modalWidth := 50
+	modalWidth := b.modalWidth(50)
 	status := prStatus(pr)
 	var prPrefix string
 	if symbol := prStatusSymbol(status); symbol != "" {
@@ -1420,7 +1612,7 @@ func (b Board) viewPRPickerModal() string {
 }
 
 func (b Board) viewHelpModal() string {
-	modalWidth := 60
+	modalWidth := b.modalWidth(60)
 	content := b.buildHelpContent()
 	contentLines := strings.Split(content, "\n")
 
@@ -1579,7 +1771,7 @@ func (b Board) filterTabLines(width int) []string {
 const filterModalWidth = 62
 
 func (b Board) viewFilterModal() string {
-	modalWidth := filterModalWidth
+	modalWidth := b.modalWidth(filterModalWidth)
 	contentWidth := modalContentWidth(modalWidth)
 
 	var lines []string
@@ -1647,7 +1839,7 @@ func (b Board) viewFilterModal() string {
 }
 
 func (b Board) viewAssignModal() string {
-	modalWidth := 50
+	modalWidth := b.modalWidth(50)
 
 	var lines []string
 	lines = append(lines, "Assign")
@@ -1658,38 +1850,125 @@ func (b Board) viewAssignModal() string {
 		if item.isAssigned {
 			prefix = "* "
 		}
-		display := prefix + sanitizeSingleLine(item.login)
+		display := truncateCell(prefix+sanitizeSingleLine(item.login), modalContentWidth(modalWidth))
 		display = selectedRowStyle(display, i == b.assign.cursor)
 		lines = append(lines, display)
 	}
 
 	lines = append(lines, "")
 	assignHints := NewStatusBar(b.assignHints())
-	lines = append(lines, assignHints.View(modalWidth, 0, 0))
+	lines = append(lines, assignHints.View(modalContentWidth(modalWidth), 0, 0))
 
 	modalContent := strings.Join(lines, "\n")
 	return b.renderModal(modalContent, modalWidth)
 }
 
 func (b Board) viewGitPanelModal() string {
-	modalWidth := 50
+	modalWidth := b.modalWidth(50)
 
 	var lines []string
 	lines = append(lines, "Git Menu")
 	lines = append(lines, "")
 
 	for i, item := range b.gitPanel.items {
-		display := "  " + item.key + "  " + sanitizeSingleLine(item.name)
+		display := truncateCell("  "+item.key+"  "+sanitizeSingleLine(item.name), modalContentWidth(modalWidth))
 		display = selectedRowStyle(display, i == b.gitPanel.cursor)
 		lines = append(lines, display)
 	}
 
 	lines = append(lines, "")
 	gitPanelHintsBar := NewStatusBar(b.gitPanelHints())
-	lines = append(lines, gitPanelHintsBar.View(modalWidth, 0, 0))
+	lines = append(lines, gitPanelHintsBar.View(modalContentWidth(modalWidth), 0, 0))
 
 	modalContent := strings.Join(lines, "\n")
 	return b.renderModal(modalContent, modalWidth)
+}
+
+// actionMenuModalWidth is the action menu's preferred total width;
+// Board.modalWidth clamps it to a narrower terminal.
+const actionMenuModalWidth = 50
+
+// actionMenuChromeLines is the menu's fixed vertical overhead: the border and
+// padding (4), the title and its blank line (2), and the blank line and hint
+// bar under the rows (2).
+const actionMenuChromeLines = 8
+
+// actionMenuLayout is which items the menu draws and where: the visible
+// [start, end) range, the scroll indicators, and the line (within the modal
+// content) of items[start]. Every item takes exactly one line, so item i sits
+// on line firstRowLine + i - start. The renderer and the tap handler both read
+// it, so a row is clickable exactly where it is drawn.
+type actionMenuLayout struct {
+	start, end       int
+	showUp, showDown bool
+	firstRowLine     int
+}
+
+// actionMenuTitleLines is the title and its blank line above the rows.
+const actionMenuTitleLines = 2
+
+func (b Board) actionMenuRows() actionMenuLayout {
+	items := b.actionMenu.items
+	l := actionMenuLayout{start: 0, end: len(items), firstRowLine: actionMenuTitleLines}
+	if b.Height > 0 {
+		maxRowLines := b.Height - actionMenuChromeLines
+		if maxRowLines < 1 {
+			maxRowLines = 1
+		}
+		l.start, l.end, l.showUp, l.showDown = scrollWindow(b.actionMenu.cursor, len(items), maxRowLines)
+	}
+	if l.showUp {
+		l.firstRowLine++
+	}
+	return l
+}
+
+// viewActionMenuModal renders the action menu: a title, the rows windowed
+// around the cursor (a label on the left, its bound key right-aligned, a rule
+// for a group separator) and the hint bar. Rows are measured in cells against
+// the modal's content width and the label is truncated before the key, so a
+// narrow terminal loses label text, never the key or the box border.
+func (b Board) viewActionMenuModal() string {
+	content, modalWidth := b.actionMenuContent()
+	return b.renderModal(content, modalWidth)
+}
+
+// actionMenuContent builds the menu's modal content and the width it is
+// rendered at, shared by the view and the tap handler's box measurement.
+func (b Board) actionMenuContent() (content string, modalWidth int) {
+	modalWidth = b.modalWidth(actionMenuModalWidth)
+	contentWidth := modalContentWidth(modalWidth)
+
+	items := b.actionMenu.items
+	layout := b.actionMenuRows()
+	start, end, showUp, showDown := layout.start, layout.end, layout.showUp, layout.showDown
+
+	lines := []string{"Actions", ""}
+	if showUp {
+		lines = append(lines, helpStyle.Render("▲"))
+	}
+	for i := start; i < end; i++ {
+		item := items[i]
+		if item.label == "" {
+			lines = append(lines, mutedRowStyle.Render(strings.Repeat("─", contentWidth)))
+			continue
+		}
+		keyWidth := lipgloss.Width(item.key)
+		labelWidth := contentWidth - keyWidth
+		label := sanitizeSingleLine(item.label)
+		if keyWidth > 0 {
+			label = truncateCell(label, labelWidth-2)
+		}
+		row := padCell(label, labelWidth) + item.key
+		lines = append(lines, selectedRowStyle(padCell(row, contentWidth), i == b.actionMenu.cursor))
+	}
+	if showDown {
+		lines = append(lines, helpStyle.Render("▼"))
+	}
+
+	lines = append(lines, "")
+	lines = append(lines, NewStatusBar(b.actionMenuHints()).View(contentWidth, 0, 0))
+	return strings.Join(lines, "\n"), modalWidth
 }
 
 // scrollWindow computes the visible [start, end) row range for a
@@ -1736,7 +2015,7 @@ func scrollWindow(cursor, total, maxRowLines int) (start, end int, showUp, showD
 // the fallback is kept with an explicit degraded-view note; each empty-list
 // state gets its own message.
 func (b Board) viewPRListModal() string {
-	modalWidth := 60
+	modalWidth := b.modalWidth(60)
 
 	var lines []string
 	lines = append(lines, "Open Pull Requests")
@@ -1800,8 +2079,8 @@ func (b Board) viewPRListModal() string {
 
 // milestoneModalWidth is the fixed total width of the Milestones modal
 // (view.go:1036's renderModal Padding(1, 2) subtracts 4 for content =
-// 72-cell content width). The plan deliberately does not clamp this to
-// narrow terminals (no narrow-terminal width clamping in scope).
+// 72-cell content width). It is the preferred width: Board.modalWidth clamps
+// it to a narrower terminal, and milestoneColumnsFor drops columns to fit.
 const milestoneModalWidth = 76
 
 // Fixed-width columns of a milestone row, in cells (see the plan's column
@@ -1818,6 +2097,44 @@ const (
 	milestoneColumnGap = "  "
 )
 
+// configModalWidth and dispatchModalWidth are the preferred total widths of
+// the config and dispatch modals; NewBoard sizes the config repo input from
+// configRepoInputWidth.
+const (
+	configModalWidth     = 40
+	dispatchModalWidth   = 65
+	configRepoInputWidth = 40
+)
+
+// modalMinWidth is the narrowest a modal is ever clamped to.
+const modalMinWidth = 20
+
+// modalWidth clamps a modal's preferred total width to the terminal:
+// renderModal's rounded border adds 2 cells outside Width(). An unknown
+// terminal width (<= 0) leaves the preferred width alone.
+func (b Board) modalWidth(preferred int) int {
+	if b.Width > 0 && preferred > b.Width-2 {
+		preferred = b.Width - 2
+	}
+	if preferred < modalMinWidth {
+		preferred = modalMinWidth
+	}
+	return preferred
+}
+
+// syncModalInputWidths re-derives the widths of the text inputs that live in
+// a fixed-width modal from the live terminal width, so they never outgrow the
+// clamped box. The unclamped config input keeps its historical width.
+func (b *Board) syncModalInputWidths() {
+	filterContent := modalContentWidth(b.modalWidth(filterModalWidth))
+	b.filterQuery.Width = filterContent - lipgloss.Width(b.filterQuery.Prompt) - 1
+
+	b.config.repoInput.Width = configRepoInputWidth
+	if mw := b.modalWidth(configModalWidth); mw < configModalWidth {
+		b.config.repoInput.Width = modalContentWidth(mw) - lipgloss.Width(b.config.repoInput.Prompt) - 1
+	}
+}
+
 // modalContentWidth returns a modal's interior content width in cells: w is
 // the modal's total width passed to renderModal, which wraps content in a
 // box styled with Padding(1, 2) — 2 cells of horizontal padding on each
@@ -1829,13 +2146,45 @@ func modalContentWidth(w int) int {
 	return w - 4
 }
 
-// milestoneTitleWidth returns the elastic title column width for the fixed
-// 72-cell content area (milestoneModalWidth minus renderModal's 4-cell
-// padding overhead).
-func milestoneTitleWidth() int {
-	contentWidth := modalContentWidth(milestoneModalWidth)
-	fixed := milestoneBarWidth + milestonePctWidth + milestoneCountsWidth + milestoneDueWidth + 4*len(milestoneColumnGap)
-	return contentWidth - fixed
+// milestoneMinTitleWidth is the narrowest title column worth showing: when the
+// full row would leave the title fewer cells than this, the progress bar and
+// then the due date are dropped.
+const milestoneMinTitleWidth = 12
+
+// milestoneColumns is the set of columns a milestone row shows at a given
+// content width, plus the elastic title column's width. Every row of the
+// modal uses the same value.
+type milestoneColumns struct {
+	bar, due bool
+	title    int
+}
+
+// milestoneColumnsFor picks the columns for a content width: all of them when
+// the title keeps at least milestoneMinTitleWidth cells, else without the bar,
+// else without the bar and the due date. Percentage and counts always stay.
+func milestoneColumnsFor(contentWidth int) milestoneColumns {
+	titleFor := func(c milestoneColumns) int {
+		fixed := milestonePctWidth + milestoneCountsWidth
+		gaps := 2
+		if c.bar {
+			fixed += milestoneBarWidth
+			gaps++
+		}
+		if c.due {
+			fixed += milestoneDueWidth
+			gaps++
+		}
+		return contentWidth - fixed - gaps*len(milestoneColumnGap)
+	}
+	cols := milestoneColumns{bar: true, due: true}
+	if titleFor(cols) < milestoneMinTitleWidth {
+		cols.bar = false
+	}
+	if titleFor(cols) < milestoneMinTitleWidth {
+		cols.due = false
+	}
+	cols.title = titleFor(cols)
+	return cols
 }
 
 // viewMilestoneListModal renders the repo-wide Milestones modal (i): every
@@ -1846,8 +2195,8 @@ func milestoneTitleWidth() int {
 // state renders only the fixed "Couldn't load milestones" message, never the
 // raw/sanitized provider error text (see the plan's Resolved Decisions).
 func (b Board) viewMilestoneListModal() string {
-	modalWidth := milestoneModalWidth
-	titleWidth := milestoneTitleWidth()
+	modalWidth := b.modalWidth(milestoneModalWidth)
+	cols := milestoneColumnsFor(modalContentWidth(modalWidth))
 
 	var lines []string
 	lines = append(lines, "Milestones")
@@ -1881,24 +2230,28 @@ func (b Board) viewMilestoneListModal() string {
 			m := entries[i]
 			selected := i == b.milestoneList.cursor
 
-			title := truncateCell(sanitizeSingleLine(m.Title), titleWidth-3)
-			titleCell := padCell(title, titleWidth)
+			title := truncateCell(sanitizeSingleLine(m.Title), cols.title-3)
+			cells := []string{padCell(title, cols.title)}
 
-			bar := renderProgressBar(m.ProgressPercentage, milestoneBarWidth, !selected)
+			if cols.bar {
+				cells = append(cells, renderProgressBar(m.ProgressPercentage, milestoneBarWidth, !selected))
+			}
 
 			pct := int(math.Round(m.ProgressPercentage))
-			pctCell := padCell(fmt.Sprintf("%3d%%", pct), milestonePctWidth)
+			cells = append(cells, padCell(fmt.Sprintf("%3d%%", pct), milestonePctWidth))
 
 			total := m.ClosedIssueCount + m.OpenIssueCount
-			countsCell := padCell(fmt.Sprintf("%d/%d", m.ClosedIssueCount, total), milestoneCountsWidth)
+			cells = append(cells, padCell(fmt.Sprintf("%d/%d", m.ClosedIssueCount, total), milestoneCountsWidth))
 
-			due := "no due date"
-			if m.DueOn != nil {
-				due = m.DueOn.UTC().Format("2006-01-02")
+			if cols.due {
+				due := "no due date"
+				if m.DueOn != nil {
+					due = m.DueOn.UTC().Format("2006-01-02")
+				}
+				cells = append(cells, padCell(due, milestoneDueWidth))
 			}
-			dueCell := padCell(due, milestoneDueWidth)
 
-			display := strings.Join([]string{titleCell, bar, pctCell, countsCell, dueCell}, milestoneColumnGap)
+			display := strings.Join(cells, milestoneColumnGap)
 			display = selectedRowStyle(display, selected)
 			lines = append(lines, display)
 		}
@@ -2086,7 +2439,7 @@ func (b Board) viewTrustConfirmPrompt() string {
 // handleAgentListModeKey's empty-list guard
 // (docs/view-state-consistency.md).
 func (b Board) viewAgentListModal() string {
-	modalWidth := 60
+	modalWidth := b.modalWidth(60)
 
 	var lines []string
 	title := "Agents"
@@ -2172,7 +2525,7 @@ func (b Board) viewDispatchModal() string {
 	// but fits on one line at 65. Longer classified messages (e.g. the
 	// git-repo-not-resolvable case) may still wrap onto a second line, which
 	// is acceptable — this width targets the common case, not every case.
-	modalWidth := 65
+	modalWidth := b.modalWidth(dispatchModalWidth)
 
 	var lines []string
 	lines = append(lines, "Agent Dispatch")
@@ -2215,6 +2568,12 @@ func (b Board) viewDispatchModal() string {
 			// explainable; no scrolling, just a truncation notice past the
 			// cap (ticket #302).
 			const maxDecisionLines = 8
+			// A clamped modal wraps to its content width; an unclamped one
+			// keeps its historical wrap budget.
+			wrapWidth := dispatchModalWidth
+			if modalWidth < dispatchModalWidth {
+				wrapWidth = modalContentWidth(modalWidth)
+			}
 			shown := b.dispatch.lastLines
 			var moreCount int
 			if len(shown) > maxDecisionLines {
@@ -2222,7 +2581,7 @@ func (b Board) viewDispatchModal() string {
 				shown = shown[:maxDecisionLines]
 			}
 			for _, decisionLine := range shown {
-				lines = append(lines, wrapTitle(decisionLine, modalWidth, 0)...)
+				lines = append(lines, wrapTitle(decisionLine, wrapWidth, 0)...)
 			}
 			if moreCount > 0 {
 				lines = append(lines, fmt.Sprintf("… and %d more", moreCount))

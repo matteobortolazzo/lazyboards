@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/matteobortolazzo/lazyboards/internal/config"
+	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 )
 
 // --- moveCursor: shared always-wrapping cursor helper ---
@@ -169,9 +170,10 @@ func TestHelpHint_SurvivesRebuildAfterFetch(t *testing.T) {
 	if help == -1 {
 		t.Fatalf("after board fetch, normalHints should contain a %q hint, got: %+v", "?", b.normalHints)
 	}
-	// It must be leftmost so it survives left-to-right truncation on narrow bars.
-	if help != 0 {
-		t.Errorf("? hint should be leftmost (index 0), got index %d: %+v", help, b.normalHints)
+	// It must directly follow the leading Menu hint so it survives
+	// left-to-right truncation on narrow bars.
+	if menu := hintIndex(b.normalHints, defaultMenuHint(t, keymap.ModeNormal).Key); menu != 0 || help != 1 {
+		t.Errorf("Menu hint (index %d) should lead and ? hint (index %d) follow it: %+v", menu, help, b.normalHints)
 	}
 	for _, key := range []string{"e", "n"} {
 		if i := hintIndex(b.normalHints, key); i != -1 && help > i {

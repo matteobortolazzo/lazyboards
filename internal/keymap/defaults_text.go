@@ -3,17 +3,19 @@ package keymap
 // closeConfirmDefaults is the default ModeCloseConfirm table, transcribed
 // from handleCloseConfirmModeKey (mode_handlers.go).
 var closeConfirmDefaults = Table{
-	"y":   CommandBinding(CommandCloseConfirmConfirm),
-	"n":   CommandBinding(CommandCloseConfirmCancel),
-	"esc": CommandBinding(CommandCloseConfirmCancel),
+	"y":     CommandBinding(CommandCloseConfirmConfirm),
+	"enter": CommandBinding(CommandCloseConfirmConfirm),
+	"n":     CommandBinding(CommandCloseConfirmCancel),
+	"esc":   CommandBinding(CommandCloseConfirmCancel),
 }
 
 // labelConfirmDefaults is the default ModeLabelConfirm table, transcribed
 // from handleLabelConfirmModeKey (mode_handlers.go).
 var labelConfirmDefaults = Table{
-	"y":   CommandBinding(CommandLabelConfirmCreate),
-	"n":   CommandBinding(CommandLabelConfirmCancel),
-	"esc": CommandBinding(CommandLabelConfirmCancel),
+	"y":     CommandBinding(CommandLabelConfirmCreate),
+	"enter": CommandBinding(CommandLabelConfirmCreate),
+	"n":     CommandBinding(CommandLabelConfirmCancel),
+	"esc":   CommandBinding(CommandLabelConfirmCancel),
 }
 
 // deleteDefaults is the default ModeDelete table, transcribed from

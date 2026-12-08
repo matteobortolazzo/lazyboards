@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/matteobortolazzo/lazyboards/internal/config"
+	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 )
 
 // Detail-focused hint bar (#419, cut over onto the keymap registry by #489)
@@ -85,8 +86,8 @@ func TestDetailFocusedHints_OrderingSurvivesTruncation(t *testing.T) {
 	hints := b.statusBar.hints
 
 	help := hintIndex(hints, "?")
-	if help != 0 {
-		t.Fatalf("? hint should be leftmost (index 0) so it survives truncation, got index %d: %+v", help, hints)
+	if menu := hintIndex(hints, defaultMenuHint(t, keymap.ModeDetail).Key); menu != 0 || help != 1 {
+		t.Fatalf("Menu hint (index %d) should lead and ? hint (index %d) follow it so both survive truncation: %+v", menu, help, hints)
 	}
 
 	custom := hintIndex(hints, "X")

@@ -625,3 +625,77 @@ func TestSystemUsageValue_NilDefaultsToTrue(t *testing.T) {
 		t.Error("SystemUsageValue() = false when SystemUsage is nil, want true (segment enabled by default)")
 	}
 }
+
+// --- layout config (mobile compact UI, 9/9) ---
+
+func TestLoad_Layout_DefaultsToAutoWhenOmitted(t *testing.T) {
+	result := mustLoadConfig(t, "provider: github\n", "")
+
+	if result.Layout != nil {
+		t.Errorf("Layout should be nil when omitted, got %q", *result.Layout)
+	}
+	if got := result.LayoutValue(); got != LayoutAuto {
+		t.Errorf("LayoutValue() = %q, want %q (default)", got, LayoutAuto)
+	}
+}
+
+func TestLoad_Layout_ExplicitValues(t *testing.T) {
+	for _, want := range []string{LayoutAuto, LayoutCompact, LayoutWide} {
+		t.Run(want, func(t *testing.T) {
+			result := mustLoadConfig(t, "provider: github\nlayout: "+want+"\n", "")
+
+			if got := result.LayoutValue(); got != want {
+				t.Errorf("LayoutValue() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestLoad_Layout_LocalOverridesGlobal(t *testing.T) {
+	result := mustLoadConfig(t, "layout: wide\n", "layout: compact\n")
+
+	if got := result.LayoutValue(); got != LayoutCompact {
+		t.Errorf("LayoutValue() = %q, want %q (local should override global)", got, LayoutCompact)
+	}
+}
+
+func TestLoad_Layout_GlobalInheritedWhenLocalOmits(t *testing.T) {
+	result := mustLoadConfig(t, "layout: compact\n", "provider: github\n")
+
+	if got := result.LayoutValue(); got != LayoutCompact {
+		t.Errorf("LayoutValue() = %q, want %q (global should be inherited)", got, LayoutCompact)
+	}
+}
+
+// An unrecognized value (including an empty one) is a typo, not a request for
+// the default; the error names the file that holds it and the key.
+func TestLoad_Layout_InvalidValueRejectedNamingFileAndKey(t *testing.T) {
+	cases := []struct {
+		name, global, local, wantFile string
+	}{
+		{"global typo", "layout: sideways\n", "", "global.yml"},
+		{"local typo", "", "layout: sideways\n", "local.yml"},
+		{"local empty value", "", "layout: \"\"\n", "local.yml"},
+		{"local wrong case", "", "layout: Compact\n", "local.yml"},
+		{"local typo over valid global", "layout: wide\n", "layout: tiny\n", "local.yml"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadConfigFromStrings(t, tc.global, tc.local)
+			if err == nil {
+				t.Fatal("Load() returned no error for an invalid layout, want one")
+			}
+			for _, want := range []string{tc.wantFile, "layout"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestLayoutValue_NilDefaultsToAuto(t *testing.T) {
+	if got := (Config{}).LayoutValue(); got != LayoutAuto {
+		t.Errorf("LayoutValue() = %q when Layout is nil, want %q", got, LayoutAuto)
+	}
+}

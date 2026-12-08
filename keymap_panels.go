@@ -363,8 +363,14 @@ func (b Board) helpHints() []Hint {
 	entries := b.panelEntries(keymap.ModeHelp)
 	var hints []Hint
 	hints = appendPanelHint(hints, panelHintKey(entries, keymap.CommandHelpClose), "Close")
-	hints = appendPanelHint(hints, panelHintKey(entries, keymap.CommandHelpScrollDown, keymap.CommandHelpScrollUp), "Scroll")
-	return hints
+	return append(hints, builtinHints(entries, helpScrollHintSpecs)...)
+}
+
+// helpScrollHintSpecs renders the Scroll hint through builtinHints' grouped
+// form (shortest bound key per command), so the page keys bound beside j/k for
+// a phone key bar stay silent aliases instead of replacing the j/k hint.
+var helpScrollHintSpecs = []hintSpec{
+	{desc: "Scroll", commands: []keymap.CommandID{keymap.CommandHelpScrollDown, keymap.CommandHelpScrollUp}, grouped: true},
 }
 
 // runHelpCommand runs the help-modal command id resolves to. Case bodies are
@@ -393,9 +399,11 @@ func (b Board) runHelpCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 
 // errorHintSpecs curates the error mode's status-bar hints -- Retry, Quit --
 // transcribed from the pre-#557 inline []Hint literal in update.go's
-// boardFetchErrorMsg handler.
+// boardFetchErrorMsg handler. Retry is grouped so it renders one hint for its
+// shortest key rather than one per bound key: enter is bound beside r for a
+// phone key bar and stays a silent alias.
 var errorHintSpecs = []hintSpec{
-	{desc: "Retry", commands: []keymap.CommandID{keymap.CommandErrorRetry}},
+	{desc: "Retry", commands: []keymap.CommandID{keymap.CommandErrorRetry}, grouped: true},
 	{desc: "Quit", commands: []keymap.CommandID{keymap.CommandQuit}},
 }
 
@@ -418,4 +426,183 @@ func (b Board) runErrorCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 	default:
 		return b, nil
 	}
+}
+
+// --- Action menu (mobile compact UI) ---
+
+// actionMenuHints derives the action menu's status-bar hint bar from the
+// ModeActionMenu registry table, like gitPanelHints.
+func (b Board) actionMenuHints() []Hint {
+	entries := b.panelEntries(keymap.ModeActionMenu)
+	var hints []Hint
+	hints = appendPanelHint(hints, panelHintKey(entries, keymap.CommandActionMenuClose), "Cancel")
+	hints = appendPanelHint(hints, panelHintKey(entries, keymap.CommandActionMenuNext, keymap.CommandActionMenuPrev), "Navigate")
+	hints = appendPanelHint(hints, panelHintKey(entries, keymap.CommandActionMenuRun), "Run")
+	return hints
+}
+
+// actionMenuItems builds the menu rows for origin (ModeNormal or ModeDetail)
+// from the active keymap in four groups separated by a separator row, empty
+// groups omitted: the custom (inline) actions in hint-bar order
+// (actionMenuCustomRows), then every bound built-in command the menu shows
+// (keymap.ShownInActionMenu), labeled by its catalogue Desc and keyed by its
+// best bound sequence -- card commands, board and view commands, then app
+// commands, each in catalogue order. From the detail panel the detail table
+// is consulted first and the normal table second (the detail table binds few
+// commands, and the detail screen is where a phone user acts on a card), so a
+// command bound in both shows the detail key and runs through the detail
+// dispatcher. A command bound to several keys is listed once; an unbound one
+// is not listed.
+//
+// Gating mirrors dispatch time, not the hint bar: card commands need a
+// visible card (b.visibleCards, not hasCardsInActiveColumn), and the Git menu
+// needs the default git actions that gate enterGitPanel -- otherwise the row
+// would be a silent no-op.
+func (b Board) actionMenuItems(origin keymap.Mode) []actionMenuItem {
+	column := b.activeColumnTitle()
+	sources := [][]keymap.Entry{b.keys.Entries(origin, column)}
+	if origin == keymap.ModeDetail {
+		sources = append(sources, b.keys.Entries(keymap.ModeNormal, column))
+	}
+	hasCard := len(b.visibleCards()) > 0
+
+	var cardRows, boardRows, appRows []actionMenuItem
+	for _, c := range keymap.Commands() {
+		if !keymap.ShownInActionMenu(c.ID) {
+			continue
+		}
+		if keymap.RequiresCard(c.ID) && !hasCard {
+			continue
+		}
+		if c.ID == keymap.CommandViewGitPanel && len(b.defaultActions) == 0 {
+			continue
+		}
+		key := ""
+		for _, entries := range sources {
+			if key = commandInstructionKey(entries, c.ID); key != "" {
+				break
+			}
+		}
+		if key == "" {
+			continue
+		}
+		item := actionMenuItem{label: c.Desc, key: key, binding: keymap.CommandBinding(c.ID)}
+		switch {
+		case keymap.RequiresCard(c.ID):
+			cardRows = append(cardRows, item)
+		case strings.HasPrefix(string(c.ID), "app."):
+			appRows = append(appRows, item)
+		default:
+			boardRows = append(boardRows, item)
+		}
+	}
+
+	var items []actionMenuItem
+	for _, group := range [][]actionMenuItem{b.actionMenuCustomRows(origin), cardRows, boardRows, appRows} {
+		if len(group) == 0 {
+			continue
+		}
+		if len(items) > 0 {
+			items = append(items, actionMenuItem{})
+		}
+		items = append(items, group...)
+	}
+	return items
+}
+
+// actionMenuCustomRows builds the Custom actions group: the inline actions
+// reachable by key in origin's table and the active column, in the hint bar's
+// order (effectiveActionEntries, so a column overlay adds its own actions and
+// a column unbind removes a global one). From the detail panel the normal
+// table's inline actions follow, minus any whose sequence the detail table
+// already binds to anything -- the origin table wins on a conflict, and the
+// menu must not offer a binding the detail key press would not run.
+//
+// Scope gating is eligibleCandidates' dispatch-time predicate (a non-board
+// action needs a visible card, a pr action a linked PR on the selected one),
+// not the hint bar's raw-card-list check, so no row is a silent no-op when
+// the menu opens. A row's label is the action's sanitized Name; one that
+// sanitizes to nothing falls back to its key sequence, because an empty label
+// is how a separator row is told apart.
+func (b Board) actionMenuCustomRows(origin keymap.Mode) []actionMenuItem {
+	entries := b.effectiveActionEntries(origin)
+	if origin == keymap.ModeDetail {
+		taken := make(map[string]bool)
+		for _, e := range b.keys.Entries(origin, b.activeColumnTitle()) {
+			taken[e.Sequence] = true
+		}
+		for _, e := range b.effectiveActionEntries(keymap.ModeNormal) {
+			if !taken[e.Sequence] {
+				entries = append(entries, e)
+			}
+		}
+	}
+
+	cands := make([]keymap.Candidate, len(entries))
+	for i, e := range entries {
+		cands[i] = keymap.Candidate(e)
+	}
+	var rows []actionMenuItem
+	for _, c := range b.eligibleCandidates(cands) {
+		label := sanitizeSingleLine(c.Binding.Action.Name)
+		if label == "" {
+			label = c.Sequence
+		}
+		rows = append(rows, actionMenuItem{label: label, key: glyphOrKey(c.Sequence), binding: c.Binding})
+	}
+	return rows
+}
+
+// stepActionMenuCursor moves the cursor one row, wrapping at the ends and
+// skipping separator rows in the direction of travel.
+func stepActionMenuCursor(items []actionMenuItem, cursor int, down bool) int {
+	for range items {
+		cursor = moveCursor(cursor, len(items), down)
+		if items[cursor].label != "" {
+			return cursor
+		}
+	}
+	return cursor
+}
+
+// clampActionMenuCursor is the mouse-wheel sibling of stepActionMenuCursor: it
+// stops at the first and last row instead of wrapping, and skips separators.
+func clampActionMenuCursor(items []actionMenuItem, cursor int, down bool) int {
+	step := -1
+	if down {
+		step = 1
+	}
+	for next := cursor + step; next >= 0 && next < len(items); next += step {
+		if items[next].label != "" {
+			return next
+		}
+	}
+	return cursor
+}
+
+// runActionMenuCommand runs the action_menu command id resolves to. Running a
+// row closes the menu and restores the focus hints BEFORE dispatching, so a
+// command that sets its own hints (search, delete) is not overwritten, then
+// hands the row's binding to dispatchBinding: every guard a key press gets
+// (universalDispatch, the detail-vs-normal runner, each command's own
+// empty-board checks) applies unchanged.
+func (b Board) runActionMenuCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
+	switch id {
+	case keymap.CommandActionMenuClose:
+		b.mode = normalMode
+		b.restoreFocusHints()
+	case keymap.CommandActionMenuNext:
+		b.actionMenu.cursor = stepActionMenuCursor(b.actionMenu.items, b.actionMenu.cursor, true)
+	case keymap.CommandActionMenuPrev:
+		b.actionMenu.cursor = stepActionMenuCursor(b.actionMenu.items, b.actionMenu.cursor, false)
+	case keymap.CommandActionMenuRun:
+		items, cursor := b.actionMenu.items, b.actionMenu.cursor
+		b.mode = normalMode
+		b.restoreFocusHints()
+		if cursor < 0 || cursor >= len(items) || items[cursor].label == "" {
+			return b, nil
+		}
+		return b.dispatchBinding(b.actionMenu.origin, items[cursor].binding, false)
+	}
+	return b, nil
 }

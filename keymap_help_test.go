@@ -540,9 +540,10 @@ func TestKeymapHelp_LabelConfirmSection_OmittedWhenAllBindingsUnbound(t *testing
 	b := newLoadedTestBoard(t)
 	b = boardWithOverrideKeymap(t, b, map[keymap.Mode]keymap.Table{
 		keymap.ModeLabelConfirm: {
-			"y":   keymap.UnboundBinding(),
-			"n":   keymap.UnboundBinding(),
-			"esc": keymap.UnboundBinding(),
+			"y":     keymap.UnboundBinding(),
+			"enter": keymap.UnboundBinding(),
+			"n":     keymap.UnboundBinding(),
+			"esc":   keymap.UnboundBinding(),
 		},
 	}, nil)
 

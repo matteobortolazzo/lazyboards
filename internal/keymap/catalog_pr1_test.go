@@ -5,7 +5,9 @@ import (
 	"testing"
 )
 
-// pr1Modes lists the ten resolvable Mode surfaces #508 PR 1 catalogues,
+// pr1Modes lists the eleven resolvable Mode surfaces #508 PR 1 catalogues
+// (plus action_menu, mobile compact UI 3/9, a panel-style sibling of the git
+// panel),
 // spanning all three PR-1 command groups: the six navigable modals
 // (modalCommands, command_modal.go), the git panel and dispatch modal
 // (panelCommands, command_panel.go), and help/errorMode (systemCommands,
@@ -19,6 +21,7 @@ var pr1Modes = []Mode{
 	ModeAssign,
 	ModePRPicker,
 	ModeGitPanel,
+	ModeActionMenu,
 	ModeDispatch,
 	ModeHelp,
 	ModeError,

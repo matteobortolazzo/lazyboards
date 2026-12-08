@@ -427,6 +427,8 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return b.handleAgentListModeKey(msg)
 		case dispatchMode:
 			return b.handleDispatchModeKey(msg)
+		case actionMenuMode:
+			return b.handleActionMenuKey(msg)
 		default:
 			return b.handleNormalModeKey(msg)
 		}
@@ -434,6 +436,7 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		b.Width = msg.Width
 		b.Height = msg.Height
+		b.syncModalInputWidths()
 		var cmd tea.Cmd
 		if b.mode == createMode {
 			b.recalcCreateInputs()
@@ -1645,6 +1648,11 @@ func (b Board) runDetailCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 		b.mode = helpMode
 		b.statusBar.SetActionHints(b.helpHints())
 		return b, nil
+	case keymap.CommandViewActionMenu:
+		// Explicit case (not the runNormalCommand fall-through): the menu must
+		// remember it was opened from the detail panel.
+		cmd := b.enterActionMenu(keymap.ModeDetail)
+		return b, cmd
 	case keymap.CommandDetailBlur:
 		b.detailFocused = false
 		b.statusBar.SetActionHints(b.normalHints)
@@ -1654,6 +1662,10 @@ func (b Board) runDetailCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 		if b.detailScrollOffset > 0 {
 			b.detailScrollOffset--
 		}
+	case keymap.CommandDetailPageDown:
+		b.pageDetail(true)
+	case keymap.CommandDetailPageUp:
+		b.pageDetail(false)
 	case keymap.CommandNavColumnNext:
 		b.detailFocused = false
 		b.switchColumn((b.ActiveTab + 1) % len(b.Columns))
@@ -1681,9 +1693,18 @@ func (b *Board) scrollDetailDown() {
 	if len(b.visibleCards()) == 0 {
 		return
 	}
-	card := b.selectedCard()
+	if b.detailScrollOffset < b.detailMaxOffset() {
+		b.detailScrollOffset++
+	}
+}
+
+// detailMaxOffset is the largest detail scroll offset that still has body
+// lines to reveal. The "▲" indicator takes a line once the body is scrolled,
+// so the visible window is one line shorter whenever the offset is positive.
+// scrollDetailDown and pageDetail share this bound so the two cannot disagree.
+func (b *Board) detailMaxOffset() int {
 	panelHeight, _, contentWidth := b.layoutDimensions()
-	totalLines := len(renderDetailLines(card, contentWidth))
+	totalLines := len(renderDetailLines(b.selectedCard(), contentWidth))
 	availableLines := panelHeight
 	if b.detailScrollOffset > 0 {
 		availableLines--
@@ -1691,11 +1712,25 @@ func (b *Board) scrollDetailDown() {
 			availableLines = 1
 		}
 	}
-	maxOffset := totalLines - availableLines
-	if maxOffset < 0 {
-		maxOffset = 0
+	return max(totalLines-availableLines, 0)
+}
+
+// pageDetail scrolls the detail body by one page (the visible height less one
+// line of overlap), never past detailMaxOffset and never above the top.
+func (b *Board) pageDetail(down bool) {
+	if len(b.visibleCards()) == 0 {
+		return
 	}
-	if b.detailScrollOffset < maxOffset {
+	panelHeight, _, _ := b.layoutDimensions()
+	page := max(panelHeight-1, 1)
+	if !down {
+		b.detailScrollOffset = max(b.detailScrollOffset-page, 0)
+		return
+	}
+	// The bound depends on the current offset (see detailMaxOffset); a page
+	// from the top is limited by the unscrolled window, and one more step is
+	// still allowed once the "▲" row has shortened the window.
+	for step := 0; step < page && b.detailScrollOffset < b.detailMaxOffset(); step++ {
 		b.detailScrollOffset++
 	}
 }

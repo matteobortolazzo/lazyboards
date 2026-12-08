@@ -493,9 +493,10 @@ func TestKeymapText_CloseConfirm_UnbindBothSides_PromptOmitsParenthetical(t *tes
 	b.Height = 40
 	b = boardWithOverrideKeymap(t, b, map[keymap.Mode]keymap.Table{
 		keymap.ModeCloseConfirm: {
-			"y":   keymap.UnboundBinding(),
-			"n":   keymap.UnboundBinding(),
-			"esc": keymap.UnboundBinding(),
+			"y":     keymap.UnboundBinding(),
+			"enter": keymap.UnboundBinding(),
+			"n":     keymap.UnboundBinding(),
+			"esc":   keymap.UnboundBinding(),
 		},
 	}, nil)
 	b = sendKey(t, b, keyMsg("x"))
@@ -512,9 +513,10 @@ func TestKeymapText_CloseConfirm_UnbindBothSides_PromptOmitsParenthetical(t *tes
 func TestKeymapText_LabelConfirm_UnbindBothSides_PromptOmitsParenthetical(t *testing.T) {
 	b := newBoardWithUnknownLabelConfirmCustomKeymap(t, map[keymap.Mode]keymap.Table{
 		keymap.ModeLabelConfirm: {
-			"y":   keymap.UnboundBinding(),
-			"n":   keymap.UnboundBinding(),
-			"esc": keymap.UnboundBinding(),
+			"y":     keymap.UnboundBinding(),
+			"enter": keymap.UnboundBinding(),
+			"n":     keymap.UnboundBinding(),
+			"esc":   keymap.UnboundBinding(),
 		},
 	})
 
@@ -1018,5 +1020,147 @@ func TestKeymapText_JoinClauses_OmitsEmptyClausesAndSeparator(t *testing.T) {
 				t.Errorf("joinClauses(%v) = %q, want %q", tc.clauses, got, tc.want)
 			}
 		})
+	}
+}
+
+// --- Enter confirms the close and label prompts (mobile key-bar gaps, 6/9) ---
+
+func TestKeymapText_TextBinding_EnterConfirmsCloseAndLabelPrompts(t *testing.T) {
+	b := newTestBoard(t)
+
+	cases := []struct {
+		mode keymap.Mode
+		want keymap.CommandID
+	}{
+		{keymap.ModeCloseConfirm, keymap.CommandCloseConfirmConfirm},
+		{keymap.ModeLabelConfirm, keymap.CommandLabelConfirmCreate},
+	}
+	for _, tc := range cases {
+		binding, ok := b.textBinding(tc.mode, arrowMsg(tea.KeyEnter))
+		if !ok || binding.Kind != keymap.BindingCommand || binding.Command != tc.want {
+			t.Errorf("textBinding(%v, enter) = %+v (found %v), want command %v", tc.mode, binding, ok, tc.want)
+		}
+	}
+}
+
+func TestKeymapText_CloseConfirm_EnterConfirmsAndEscStillCancels(t *testing.T) {
+	b := newLoadedTestBoard(t)
+	b.Width = 120
+	b.Height = 40
+	b = sendKey(t, b, keyMsg("x"))
+	if b.mode != closeConfirmMode {
+		t.Fatalf("precondition: mode = %d, want closeConfirmMode", b.mode)
+	}
+
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	confirmed, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if cmd == nil {
+		t.Error("enter should return the close-card Cmd")
+	}
+	if confirmed.mode != normalMode {
+		t.Errorf("mode after enter = %v, want normalMode", confirmed.mode)
+	}
+
+	m, cmd = b.Update(arrowMsg(tea.KeyEsc))
+	cancelled, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if cancelled.mode != normalMode {
+		t.Errorf("mode after esc = %v, want normalMode", cancelled.mode)
+	}
+	execCmds(cmd)
+}
+
+func TestKeymapText_LabelConfirm_EnterCreatesAndEscStillCancels(t *testing.T) {
+	b := newBoardWithUnknownLabelConfirm(t)
+
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	created, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if cmd == nil {
+		t.Error("enter should return the create-label Cmd")
+	}
+	if created.mode != labelConfirmMode {
+		t.Errorf("mode after enter = %v, want labelConfirmMode (creation completes async)", created.mode)
+	}
+
+	m, _ = b.Update(arrowMsg(tea.KeyEsc))
+	cancelled, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if cancelled.mode != normalMode {
+		t.Errorf("mode after esc = %v, want normalMode", cancelled.mode)
+	}
+}
+
+// TestKeymapText_ConfirmPrompts_EnterBindingLeavesParentheticalUnchanged pins
+// that the extra enter key does not change the rendered prompt tail:
+// textHintKey keeps picking the shortest key, so the prompts keep their
+// registry-derived "(<confirm>/<cancel>)" suffix without mentioning enter.
+func TestKeymapText_ConfirmPrompts_EnterBindingLeavesParentheticalUnchanged(t *testing.T) {
+	closeBoard := newLoadedTestBoard(t)
+	closeBoard.Width = 120
+	closeBoard.Height = 40
+	closeBoard = sendKey(t, closeBoard, keyMsg("x"))
+
+	suffix := promptParenthetical(closeBoard.keys.Entries(keymap.ModeCloseConfirm, ""), keymap.CommandCloseConfirmConfirm, keymap.CommandCloseConfirmCancel)
+	line := findLineContaining(t, closeBoard.View(), "Close #")
+	if !strings.Contains(line, suffix) {
+		t.Errorf("close prompt = %q, want it to contain the registry-derived %q", line, suffix)
+	}
+	if strings.Contains(strings.ToLower(line), "enter") {
+		t.Errorf("close prompt = %q, must not advertise the enter alias", line)
+	}
+
+	labelBoard := newBoardWithUnknownLabelConfirm(t)
+	suffix = promptParenthetical(labelBoard.keys.Entries(keymap.ModeLabelConfirm, ""), keymap.CommandLabelConfirmCreate, keymap.CommandLabelConfirmCancel)
+	line = findLineContaining(t, labelBoard.View(), "doesn't exist")
+	if !strings.Contains(line, suffix) {
+		t.Errorf("label prompt = %q, want it to contain the registry-derived %q", line, suffix)
+	}
+	if strings.Contains(strings.ToLower(line), "enter") {
+		t.Errorf("label prompt = %q, must not advertise the enter alias", line)
+	}
+}
+
+// TestKeymapText_CloseConfirm_UnbindEnterRemapConfirmToF1 covers remap/unbind
+// of the new default: an explicit unbind makes enter a no-op again, and the
+// confirm command moves onto a non-printable key (printable runes never reach
+// textBinding in this text-consuming mode).
+func TestKeymapText_CloseConfirm_UnbindEnterRemapConfirmToF1(t *testing.T) {
+	b := newLoadedTestBoard(t)
+	b.Width = 120
+	b.Height = 40
+	b = boardWithOverrideKeymap(t, b, map[keymap.Mode]keymap.Table{
+		keymap.ModeCloseConfirm: {
+			"enter": keymap.UnboundBinding(),
+			"f1":    keymap.CommandBinding(keymap.CommandCloseConfirmConfirm),
+		},
+	}, nil)
+	b = sendKey(t, b, keyMsg("x"))
+
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	afterEnter, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if afterEnter.mode != closeConfirmMode || cmd != nil {
+		t.Errorf("unbound enter: mode = %v, cmd nil = %v; want unchanged closeConfirmMode and no Cmd", afterEnter.mode, cmd == nil)
+	}
+
+	m, cmd = b.Update(arrowMsg(tea.KeyF1))
+	afterF1, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	if afterF1.mode != normalMode || cmd == nil {
+		t.Errorf("remapped f1: mode = %v, cmd nil = %v; want normalMode and the close Cmd", afterF1.mode, cmd == nil)
 	}
 }

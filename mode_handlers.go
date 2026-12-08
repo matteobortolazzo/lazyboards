@@ -265,6 +265,12 @@ func (b Board) runNormalCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 		col := &b.Columns[b.ActiveTab]
 		col.Cursor = moveCursor(col.Cursor, len(b.visibleCards()), false)
 		b.onCursorMoved()
+	case keymap.CommandNavCursorFirst:
+		b.Columns[b.ActiveTab].Cursor = 0
+		b.onCursorMoved()
+	case keymap.CommandNavCursorLast:
+		b.Columns[b.ActiveTab].Cursor = clampCursorToLength(len(b.visibleCards())-1, len(b.visibleCards()))
+		b.onCursorMoved()
 	case keymap.CommandCardAssign:
 		if len(b.Columns) == 0 || b.ActiveTab >= len(b.Columns) {
 			return b, nil
@@ -329,6 +335,9 @@ func (b Board) runNormalCommand(id keymap.CommandID) (tea.Model, tea.Cmd) {
 	case keymap.CommandViewGitPanel:
 		b.enterGitPanel()
 		return b, nil
+	case keymap.CommandViewActionMenu:
+		cmd := b.enterActionMenu(keymap.ModeNormal)
+		return b, cmd
 	case keymap.CommandViewDispatch:
 		b.dispatch = dispatchState{loading: true}
 		b.mode = dispatchMode
@@ -564,6 +573,25 @@ func (b Board) handleGitPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return b.runGitPanelCommand(binding.Command)
 	case keymap.BindingAction:
 		return b.dispatchGitMenuAction(binding.Action)
+	}
+	return b, nil
+}
+
+// handleActionMenuKey routes an action menu key through the ModeActionMenu
+// registry table, shaped exactly like handleGitPanelKey: panelBinding ->
+// universalDispatch -> runActionMenuCommand. The menu has no inline-action
+// dispatch path (config load rejects one in keymaps.action_menu), so a
+// non-command binding is a no-op, as is anything unresolved.
+func (b Board) handleActionMenuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	binding, ok := b.panelBinding(keymap.ModeActionMenu, msg)
+	if !ok {
+		return b, nil
+	}
+	if cmd, ok := b.universalDispatch(binding); ok {
+		return b, cmd
+	}
+	if binding.Kind == keymap.BindingCommand {
+		return b.runActionMenuCommand(binding.Command)
 	}
 	return b, nil
 }

@@ -41,6 +41,8 @@ Built with [BubbleTea](https://github.com/charmbracelet/bubbletea) and [lipgloss
 - [Custom Actions](#custom-actions)
 - [Keybindings](#keybindings)
   - [Keybinding migration](#keybinding-migration)
+- [Compact Layout](#compact-layout)
+- [Using lazyboards on a phone](#using-lazyboards-on-a-phone)
 - [Mouse Support](#mouse-support)
 - [Build from Source](#build-from-source)
 - [Releases](#releases)
@@ -190,6 +192,7 @@ Place shared settings in `~/.config/lazyboards/config.yml` for options that appl
 | `cenci` | bool | `true` | Enable live agent status badges + status-bar counts (requires the cenci-watch daemon; silently off when absent) |
 | `update_check` | bool | `true` | Check for newer lazyboards releases on startup and show a sticky notice when one is available |
 | `system_usage` | bool | `true` | Show live host CPU and memory usage in the status bar (Linux only; see [System Usage Segment](#system-usage-segment)) |
+| `layout` | string | `auto` | `auto`, `compact` or `wide`: `auto` switches to the single-pane [compact layout](#compact-layout) below 80 columns; `compact` or `wide` force one layout at any width (local config over global; any other value is rejected at startup, naming the file) |
 | `sort_order` | string | `oldest` | Card sort direction by creation date: `oldest` or `newest` created first (board-wide; sets the starting direction, and `s` toggles it) |
 | `cleanup` | string | — | Default cleanup command applied to every column that doesn't set its own (see [Column Cleanup](#column-cleanup)) |
 | `columns` | list | `[New, Refined, Implementing]` | Column definitions (name, cleanup) |
@@ -223,7 +226,7 @@ A key is any BubbleTea key notation exactly as shown in the Keybindings tables (
 `keymaps:` is the only key-binding syntax. A config declaring a top-level `actions:` key, or an `actions:` key on any `columns:` entry, **fails to load** — the error names the file and the offending key.
 
 <!-- keymap-bindable-modes:start -->
-Bindable modes: `normal`, `detail`, `create`, `error`, `config`, `pr_picker`, `search`, `help`, `label_confirm`, `close_confirm`, `comment`, `delete`, `filter`, `filter_search`, `assign`, `git_panel`, `dispatch`, `pr_list`, `milestone_list`, `agent_list`, `trust_confirm`. See [Keybindings](#keybindings) for each mode's shipped command-id table.
+Bindable modes: `normal`, `detail`, `create`, `error`, `config`, `pr_picker`, `search`, `help`, `label_confirm`, `close_confirm`, `comment`, `delete`, `filter`, `filter_search`, `assign`, `git_panel`, `dispatch`, `pr_list`, `milestone_list`, `agent_list`, `action_menu`, `trust_confirm`. See [Keybindings](#keybindings) for each mode's shipped command-id table.
 <!-- keymap-bindable-modes:end -->
 
 **Mode capabilities:** not every mode's dispatch seam can do everything a binding might ask of it. Multi-key sequences dispatch only in `normal`, `detail`, and per-column `keymaps.columns.<name>` overlays — every other mode resolves a single key by exact match only. Inline actions dispatch only in `normal`, `detail`, `git_panel`, `pr_list` (restricted there to `scope: pr` actions, never inferred — see [Pull Requests](#pull-requests)), and `keymaps.columns.<name>` overlays — every other mode can only bind a built-in command id. A bare printable-rune key (a single character, no modifier) is rejected in `create`, `config`, `search`, `comment`, `delete`, and `filter_search` — those modes' text inputs swallow every printable keystroke before any lookup runs; a named key (`enter`, `esc`, `ctrl+n`, ...) or an `alt+<rune>` form is exempt and binds normally. A binding one of these seams can never reach is a load-time config error, not a silent no-op — see [`docs/keymaps.md#mode-capability-matrix`](docs/keymaps.md#mode-capability-matrix) for the full per-mode matrix.
@@ -337,6 +340,8 @@ keymaps:
 Declare the same key under `keymaps.detail` to make it available while the [detail panel](#detail-panel) is focused as well.
 
 Press the key to execute the action on the selected card. Custom actions and their `Alt`-held [comment-mode](#comment-mode) overload work identically whether the card list or the [detail panel](#detail-panel) is focused.
+
+Every custom action is also a row in the [action menu](#action-menu) (`enter`), so it can be run with the arrow keys alone, including multi-key sequences. A menu row behaves exactly like the key press (scope, linked-PR handling, `terminal:`/`window:` and column-specific bindings all apply), except that there is no `Alt` modifier: a `{comment}` action runs without a comment.
 
 ### Key Sequences (Prefix Keys)
 
@@ -640,6 +645,7 @@ config and want the old keys back.
 
 | Key | Command | Action |
 |-----|---------|--------|
+| `enter` | `view.action_menu` | Menu: opens the [action menu](#action-menu), a list of the commands below you run with arrows and `enter` |
 | `?` | `app.help` | Help |
 | `q` | `app.quit` | Quit |
 | `ctrl+c` | — | Force quit (always active; cannot be rebound or unbound) |
@@ -665,6 +671,7 @@ config and want the old keys back.
 | `l` / `right` (→) | `nav.detail_focus` | Detail panel |
 | `j` / `down` (↓) | `nav.cursor_down` | Next card |
 | `k` / `up` (↑) | `nav.cursor_up` | Previous card |
+| `home` / `end` | `nav.cursor_first` / `nav.cursor_last` | First / last card (of the cards the active filter and search leave visible) |
 | `tab` | `nav.column_next` | Next column |
 | `shift+tab` | `nav.column_prev` | Previous column |
 | `1`-`9` | `nav.column_1` … `nav.column_9` | Jump to column |
@@ -679,10 +686,12 @@ Mode](#normal-mode).
 
 | Key | Command | Action |
 |-----|---------|--------|
+| `enter` | `view.action_menu` | Menu: opens the [action menu](#action-menu), which also offers every [normal-mode](#normal-mode) command from here |
 | `e` | `card.edit` | Edit card |
 | `h` / `left` (←) / `esc` | `detail.blur` | Back to card list |
 | `j` / `down` (↓) | `detail.scroll_down` | Scroll body down |
 | `k` / `up` (↑) | `detail.scroll_up` | Scroll body up |
+| `pgdown` / `pgup` | `detail.page_down` / `detail.page_up` | Page the body down / up (one screen less a line; never past the last line) |
 | `tab` | `nav.column_next` | Next column |
 | `shift+tab` | `nav.column_prev` | Previous column |
 | `1`-`9` | `nav.column_1` … `nav.column_9` | Jump to column |
@@ -822,7 +831,7 @@ deleting it outright.
 
 | Key | Command | Action |
 |-----|---------|--------|
-| `y` | `close_confirm.confirm` | Confirm close |
+| `y` / `enter` | `close_confirm.confirm` | Confirm close (the prompt keeps showing `(y/n)`; closing is reversible on GitHub) |
 | `n` / `esc` | `close_confirm.cancel` | Cancel |
 
 ### Label Confirm
@@ -833,7 +842,7 @@ time; once every unknown label is resolved, the edit is applied.
 
 | Key | Command | Action |
 |-----|---------|--------|
-| `y` | `label_confirm.create` | Create this label, continue to the next unknown label (or apply the edit if none remain) |
+| `y` / `enter` | `label_confirm.create` | Create this label, continue to the next unknown label (or apply the edit if none remain) |
 | `n` / `esc` | `label_confirm.cancel` | Cancel the whole edit |
 
 ### Trust Config
@@ -975,6 +984,40 @@ Opened with `G` from normal mode.
 | `s` | — (inline action) | Stash push |
 | `S` | — (inline action) | Stash pop |
 
+### Action Menu
+
+Opened with `enter` from the card list or the detail panel. It lists the
+built-in commands and [custom actions](#custom-actions) bound in the active
+keymap, so every letter-key and `g x` sequence command is reachable with only
+the arrow keys, `enter` and `esc` (useful on a phone or any keyboard-light
+terminal). Choosing a row runs that command exactly as pressing its key would;
+the right-hand column shows the key that does it.
+
+Rows come from the keymap, never from a fixed list: a label is the command's
+name (or the action's `name`), a rebound command shows its new key, and an
+unbound command has no row. They are grouped, with a rule between groups:
+custom actions first (in the status bar's order, for the active column: a
+column's own bindings appear only there and a column unbind removes the global
+row), then commands that act on the selected card (hidden while no card is
+visible), then board and view commands, then app commands (help,
+configuration, quit). A custom action is listed only when its key would run it
+right now: a card-scope action needs a visible card and a `scope: pr` action a
+linked PR on the selected one. Navigation keys (cursor, column and scroll
+movement) are not listed, nor is the menu itself. Opened from the detail panel,
+the menu also offers every normal-mode command and custom action, preferring
+the detail-panel binding when a key sequence is bound in both. The Git menu row
+appears only inside a git repository.
+
+The bindings below are rebindable under `keymaps: action_menu:`. Only built-in
+commands can be bound here (no inline actions, no key sequences).
+
+| Key | Command | Action |
+|-----|---------|--------|
+| `esc` / `left` (←) | `action_menu.close` | Cancel |
+| `enter` | `action_menu.run` | Run |
+| `j` / `down` (↓) | `action_menu.next` | Navigate |
+| `k` / `up` (↑) | `action_menu.prev` | Navigate |
+
 ### Dispatch (cenci)
 
 Opened with `D` from normal mode. See [Dispatch Panel](#dispatch-panel) for
@@ -996,15 +1039,15 @@ Opened with `?` from normal mode or the detail panel.
 | Key | Command | Action |
 |-----|---------|--------|
 | `esc` / `?` | `help.close` | Close |
-| `j` / `down` (↓) | `help.scroll_down` | Scroll down |
-| `k` / `up` (↑) | `help.scroll_up` | Scroll up |
+| `j` / `down` (↓) / `pgdown` | `help.scroll_down` | Scroll down |
+| `k` / `up` (↑) / `pgup` | `help.scroll_up` | Scroll up |
 | `q` | `app.quit` | Quit |
 
 ### Error Mode
 
 | Key | Command | Action |
 |-----|---------|--------|
-| `r` | `error.retry` | Retry loading |
+| `r` / `enter` | `error.retry` | Retry loading |
 | `q` | `app.quit` | Quit |
 
 ### Keybinding migration
@@ -1063,6 +1106,44 @@ keymaps:
 ```
 <!-- legacy-keymaps-restore:end -->
 
+## Compact Layout
+
+When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes. The `layout` config key overrides this (`layout: compact` always, `layout: wide` never; the default is `auto`).
+
+- **Header**: one row showing only the active column, `< In Progress (3)  2/4 >` (title, card count, position). While a filter or search is active the count takes the filtered form `(2/3) ●`, as in the tab bar.
+- **List screen**: the card list at full width, with the status bar below.
+- **Detail screen**: `right` opens the selected card full screen; `left` or `esc` goes back to the list; `up`/`down` scroll the body; `tab`/`shift+tab` switch column and return to the list.
+- **Search** always shows the list, so the query and its live results stay visible; leaving search returns to where you were.
+- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on and a terminal at least 16 rows tall, one extra row holds a bar of tappable buttons, each running the same command as its key and each shown only while that command is bound: `[Menu] [Search] [Filter] [Refresh] [Help]` on the list, `[Back] [Menu] [Edit] [Open]` on the detail screen. Buttons that do not fit the width are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the row. In the [action menu](#action-menu) (any layout) a tap on a row runs it and a tap outside closes it.
+
+## Using lazyboards on a phone
+
+lazyboards runs unchanged in a phone terminal client; the [compact layout](#compact-layout) takes over on narrow screens. A few tips:
+
+- **Give the terminal the phone's width.** With herdr mobile, enable *Resize Session* so the session's pty is resized to the phone's screen. Without it the pty keeps its desktop size and lazyboards lays out for that width, not the phone's. If a client cannot resize the pty, set `layout: compact` to force the single-pane layout whatever the width.
+- **Everything is reachable from the key bar** (arrows, Tab, Enter, Esc) without the on-screen keyboard:
+
+  | Goal | Keys |
+  |------|------|
+  | Move between cards | `Up` / `Down` |
+  | Switch column | `Tab` (wraps), `Shift+Tab` |
+  | Read a card | `Right`; `Up`/`Down` scroll, `PgUp`/`PgDn` page |
+  | Back to the list | `Left` or `Esc` |
+  | Any card or board command, any custom action | `Enter` to open the [action menu](#action-menu), `Up`/`Down`, `Enter` |
+  | Filter | `Enter`, pick *Filter*, then arrows / `Enter` / `Esc` inside the picker |
+  | Close a card | `Enter`, pick *Close card*, `Enter` to confirm or `Esc` to cancel |
+  | Retry after a load error | `Enter` |
+  | Leave any modal | `Esc` |
+
+  Typing (a new card, search, a comment, the delete confirmation) needs the on-screen keyboard.
+- **Taps are optional.** If your client forwards taps as mouse events, keep `mouse: true` (the default); every flow above also works without them. A client that does not forward taps can set `mouse: false`.
+- **Landscape shows more.** Rotating the phone to landscape gives roughly 90 to 110 columns, which uses the regular two-pane layout; set `layout: compact` to keep the single-pane screens there, or `layout: wide` to use two panes at any width.
+
+```yaml
+layout: auto   # auto | compact | wide
+mouse: true
+```
+
 ## Mouse Support
 
 Mouse support is enabled by default. Disable it in your config:
@@ -1076,6 +1157,9 @@ mouse: false
 - **Scroll wheel** in modals (PR list, milestones list, agents list, filter picker, assign picker, git menu, PR picker, help): move the row cursor up/down, clamped at the first/last item (does not wrap); the filter picker skips header rows, and the help modal scrolls its viewport instead
 - **Click** column tabs: switch columns
 - **Click** a card: select it
+- **Click** a row in the action menu (`Enter`, in every layout): run it, exactly like moving the cursor there and pressing `Enter`; a click on a rule, the title, the hints or the menu's own border does nothing, and a click outside the menu closes it. Clicks in every other modal are ignored
+
+In the [compact layout](#compact-layout) taps work as described there (header thirds, cards and the action bar) instead of tab and card clicks.
 
 ## Build from Source
 

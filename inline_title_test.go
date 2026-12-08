@@ -54,7 +54,9 @@ func TestInlineTitleBudget_FloorClamped_WhenPositiveButBelowFloor(t *testing.T) 
 // this width (it legitimately still wraps at very narrow widths, an
 // accepted trade-off per the plan).
 func TestInlineTitleBudget_FloorAppliedAtNarrowDeleteConfirmWidth(t *testing.T) {
-	b := Board{Width: 60}
+	// Pinned wide: the 60% modal width this test's arithmetic is about does not
+	// apply in the compact layout, where the modal fills the terminal.
+	b := Board{Width: 60, layoutPref: layoutWide}
 	available := modalContentWidth(b.createModalWidth())
 	card := Card{Number: 1}
 	chromeWidth := lipgloss.Width(fmt.Sprintf(deleteConfirmPromptFmt, card.Number, card.Number, ""))

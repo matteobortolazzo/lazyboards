@@ -829,3 +829,53 @@ func TestHelpContent_DispatchOpenTriggerMatchesDeleteConvention(t *testing.T) {
 		t.Errorf("Dispatch section's open trigger (key 'D') should carry the view.dispatch catalogue desc %q, consistent with the Delete section's own openedBy row, got:\n%s", desc, section)
 	}
 }
+
+// --- Help Mode: PgUp / PgDn (mobile key-bar gaps, 6/9) ---
+
+func TestHelpMode_PgDnPgUp_ScrollTheModal(t *testing.T) {
+	b := newLoadedTestBoard(t)
+	b.Width = 120
+	b.Height = 20 // Small height so help content exceeds the visible area.
+
+	b = sendKey(t, b, keyMsg("?"))
+	b = sendKey(t, b, arrowMsg(tea.KeyPgDown))
+	if b.helpScrollOffset < 1 {
+		t.Errorf("helpScrollOffset = %d after pgdown, want >= 1", b.helpScrollOffset)
+	}
+
+	b = sendKey(t, b, arrowMsg(tea.KeyPgUp))
+	if b.helpScrollOffset != 0 {
+		t.Errorf("helpScrollOffset = %d after pgdown then pgup, want 0", b.helpScrollOffset)
+	}
+}
+
+// TestKeymapHelp_KeyBarGapCommandsRenderRows pins that the new key-bar gap
+// commands appear in their mode's help section with their catalogue label and
+// their default keys, derived from the registry rather than hand-written.
+func TestKeymapHelp_KeyBarGapCommandsRenderRows(t *testing.T) {
+	b := newLoadedTestBoard(t)
+	content := b.buildHelpContent()
+
+	cases := []struct {
+		section string
+		mode    keymap.Mode
+		ids     []keymap.CommandID
+	}{
+		{"Normal Mode", keymap.ModeNormal, []keymap.CommandID{keymap.CommandNavCursorFirst, keymap.CommandNavCursorLast}},
+		{"Detail Panel", keymap.ModeDetail, []keymap.CommandID{keymap.CommandDetailPageDown, keymap.CommandDetailPageUp}},
+	}
+	for _, tc := range cases {
+		section := helpSectionBody(t, content, tc.section)
+		for _, id := range tc.ids {
+			desc := mustFindCommand(t, id).Desc
+			if !strings.Contains(section, desc) {
+				t.Errorf("%s section missing the %q row for %s, got:\n%s", tc.section, desc, id, section)
+			}
+			for _, key := range helpKeysForCommand(b.keys.Entries(tc.mode, ""), id) {
+				if !strings.Contains(section, key) {
+					t.Errorf("%s section missing key %q for %s, got:\n%s", tc.section, key, id, section)
+				}
+			}
+		}
+	}
+}

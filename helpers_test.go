@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/matteobortolazzo/lazyboards/internal/action"
 	"github.com/matteobortolazzo/lazyboards/internal/config"
 	"github.com/matteobortolazzo/lazyboards/internal/keymap"
@@ -971,4 +972,20 @@ func focusFilterRow(t *testing.T, b Board, itemType filterType, value string) Bo
 	}
 	t.Fatalf("picker tab %d has no row %q; rows = %+v", itemType, value, b.visibleFilterItems())
 	return b
+}
+
+// newCompactTestBoard returns a fake-provider board that has loaded its data
+// and been sized w x h through a real tea.WindowSizeMsg, so every size-driven
+// side effect (scroll clamping, the compact layout switch) runs exactly as it
+// does in production.
+func newCompactTestBoard(t *testing.T, w, h int) Board {
+	t.Helper()
+	b := newLoadedTestBoard(t)
+	return sendKey(t, b, tea.WindowSizeMsg{Width: w, Height: h})
+}
+
+// viewLines renders b and returns its lines with every ANSI sequence stripped,
+// so assertions measure the cells a terminal would show.
+func viewLines(b Board) []string {
+	return strings.Split(ansi.Strip(b.View()), "\n")
 }

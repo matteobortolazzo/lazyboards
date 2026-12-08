@@ -196,6 +196,10 @@ const (
 	prListMode
 	milestoneListMode
 	agentListMode
+	// actionMenuMode is the action menu (mobile compact UI): a cursor list of
+	// the active keymap's built-in commands, opened by enter from the card list
+	// or the detail panel and run through dispatchBinding.
+	actionMenuMode
 )
 
 const (
@@ -715,6 +719,24 @@ type gitPanelState struct {
 	cursor int
 }
 
+// actionMenuItem is one row of the action menu. A separator row has an empty
+// label and a zero binding; every other row carries the binding dispatchBinding
+// runs when the row is chosen.
+type actionMenuItem struct {
+	label   string
+	key     string
+	binding keymap.Binding
+}
+
+// actionMenuState groups fields related to the action menu modal. origin is
+// the mode the menu was opened from (ModeNormal or ModeDetail): it picks the
+// dispatcher a chosen row runs through.
+type actionMenuState struct {
+	items  []actionMenuItem
+	cursor int
+	origin keymap.Mode
+}
+
 // prListEntry is one row in the global PR list: a linked PR together with the
 // card and column it belongs to, so rows stay disambiguated across the board.
 type prListEntry struct {
@@ -971,6 +993,7 @@ type Board struct {
 	helpFromDetailFocused       bool
 	workingLabel                string
 	mouseEnabled                bool
+	layoutPref                  layoutPref
 	labelConfirm                labelConfirmState
 	closeConfirm                closeConfirmState
 	trustConfirm                trustConfirmState
@@ -1005,6 +1028,7 @@ type Board struct {
 	// sysUsagePollInterval; tests shorten it.
 	sysPollInterval time.Duration
 	gitPanel        gitPanelState
+	actionMenu      actionMenuState
 	prList          prListState
 	milestoneList   milestoneListState
 	agentList       agentListState
@@ -1104,7 +1128,7 @@ func NewBoard(p provider.BoardProvider, defaultActions map[string]config.Action,
 	ri := textinput.New()
 	ri.Placeholder = "owner/repo"
 	ri.CharLimit = 100
-	ri.Width = 40
+	ri.Width = configRepoInputWidth
 
 	si := textinput.New()
 	si.Placeholder = "Search..."
@@ -1187,6 +1211,7 @@ func (b *Board) enterConfigMode() {
 	b.config.focus = 0
 	b.validationErr = ""
 	b.config.repoInput.Blur()
+	b.syncModalInputWidths()
 
 	if b.repoOwner != "" && b.repoName != "" {
 		b.config.repoInput.SetValue(b.repoOwner + "/" + b.repoName)
@@ -1218,6 +1243,21 @@ func (b *Board) enterGitPanel() {
 	b.gitPanel = gitPanelState{items: b.gitPanelItemsFromKeymap(), cursor: 0}
 	b.mode = gitPanelMode
 	b.statusBar.SetActionHints(b.gitPanelHints())
+}
+
+// enterActionMenu opens the action menu from origin (ModeNormal or
+// ModeDetail), mirroring enterGitPanel: build the rows, put the cursor on the
+// first non-separator row, set the mode and the menu's hint bar. With nothing
+// to list it shows a timed message instead and stays where it is.
+func (b *Board) enterActionMenu(origin keymap.Mode) tea.Cmd {
+	items := b.actionMenuItems(origin)
+	if len(items) == 0 {
+		return b.statusBar.SetTimedMessage("No actions available", StatusInfo, statusMessageDuration)
+	}
+	b.actionMenu = actionMenuState{items: items, cursor: 0, origin: origin}
+	b.mode = actionMenuMode
+	b.statusBar.SetActionHints(b.actionMenuHints())
+	return nil
 }
 
 // enterPRList opens the global PR list modal, which surveys every open PR in
@@ -1288,8 +1328,13 @@ func (b *Board) enterAgentListScoped(cardNumber int) {
 	b.statusBar.SetActionHints(hints)
 }
 
-// createModalWidth returns the modal width for the create-card dialog (60% of terminal width, min 20).
+// createModalWidth returns the modal width for the create-card dialog: 60% of
+// the terminal width (min 20) in the wide layout, the full clamped width in
+// the compact one, where 60% of a phone-sized terminal leaves no room to type.
 func (b Board) createModalWidth() int {
+	if b.compact() {
+		return b.modalWidth(b.Width)
+	}
 	w := b.Width * 60 / 100
 	if w < 20 {
 		w = 20
@@ -1346,11 +1391,83 @@ func (b *Board) recalcCreateInputs() {
 	b.create.titleInput.SetHeight(visualLines)
 }
 
+// compactWidthThreshold is the terminal width below which the single-pane
+// compact layout replaces the two-pane one. Height never activates it.
+const compactWidthThreshold = 80
+
+// layoutPref is the user's layout preference. The zero value is layoutAuto, so
+// a Board that never sets it picks the layout from its width alone. main.go's
+// layoutPrefFor sets it from the layout: config key.
+type layoutPref int
+
+const (
+	layoutAuto layoutPref = iota
+	layoutCompact
+	layoutWide
+)
+
+// compact reports whether the single-pane compact layout is active. It is the
+// only place the activation rule lives: View, the mouse handlers and
+// layoutDimensions all ask it.
+func (b Board) compact() bool {
+	switch b.layoutPref {
+	case layoutCompact:
+		return true
+	case layoutWide:
+		return false
+	}
+	return b.Width > 0 && b.Width < compactWidthThreshold
+}
+
+// compactShowsDetail reports whether the compact layout renders the detail
+// pane instead of the card list. Search always shows the list: the search
+// input and its live results live in viewCardList. It is a render and
+// hit-test rule only and must never change b.detailFocused, which search keeps
+// true so leaving it returns to the detail screen.
+func (b Board) compactShowsDetail() bool {
+	return b.detailFocused && b.mode != searchMode
+}
+
+// compactLayout is the row map of the compact layout, shared by the renderer
+// and the hit-testing code so neither recomputes the geometry.
+type compactLayout struct {
+	headerY int // column header row, always 0
+	bodyY   int // first row of the card list or card detail, always 1
+	bodyH   int // body rows, at least 1
+	statusY int // status bar row
+	barY    int // action bar row, -1 while the bar is hidden
+}
+
+// compactBarMinHeight is the shortest terminal that still shows the compact
+// action bar; below it the row goes back to the body.
+const compactBarMinHeight = 16
+
+// compactRows computes the compact row map: header, body, status bar, the
+// tappable action bar (only with mouse input on and room for it), and a blank
+// bottom guard row (the same guard the two-pane layout keeps).
+func (b Board) compactRows() compactLayout {
+	rows := compactLayout{headerY: 0, bodyY: 1, barY: -1}
+	reserved := 3
+	if b.mouseEnabled && b.Height >= compactBarMinHeight {
+		reserved = 4
+	}
+	rows.bodyH = max(1, b.Height-reserved)
+	rows.statusY = rows.bodyY + rows.bodyH
+	if reserved == 4 {
+		rows.barY = rows.statusY + 1
+	}
+	return rows
+}
+
 // layoutDimensions computes the panel layout dimensions.
 // panelHeight = terminal height - outer border (2) - help bar (1) - panel borders (2) - bottom row guard (1) = Height - 6.
 // leftContentWidth = left panel content area (40% of inner width, minus border).
 // rightContentWidth = right panel content area (remaining width, minus border).
+// In the compact layout both panes are borderless and full width.
 func (b Board) layoutDimensions() (panelHeight, leftContentWidth, rightContentWidth int) {
+	if b.compact() {
+		return b.compactRows().bodyH, b.Width, b.Width
+	}
 	innerWidth := b.Width - 2
 	leftTotal := innerWidth * 2 / 5
 	leftContentWidth = leftTotal - 2
@@ -2187,6 +2304,7 @@ func (b *Board) clearFilterQuery() {
 // with an empty query.
 func (b *Board) openFilterPicker(groups []filterGroup) {
 	b.clearFilterQuery()
+	b.syncModalInputWidths()
 	b.filterGroups = groups
 	b.filterTab = 0
 	b.filterCursor = 0

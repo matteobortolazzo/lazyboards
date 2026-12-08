@@ -121,6 +121,7 @@ func TestModeNames_AreSnakeCase(t *testing.T) {
 		ModeMilestoneList,
 		ModeAgentList,
 		ModeGitPanel,
+		ModeActionMenu,
 	}
 	wantNames := map[Mode]string{
 		ModeCloseConfirm:  "close_confirm",
@@ -130,6 +131,7 @@ func TestModeNames_AreSnakeCase(t *testing.T) {
 		ModeMilestoneList: "milestone_list",
 		ModeAgentList:     "agent_list",
 		ModeGitPanel:      "git_panel",
+		ModeActionMenu:    "action_menu",
 	}
 	for _, m := range want {
 		if string(m) != wantNames[m] {

@@ -262,6 +262,7 @@ token.
 | `filter_search` | no | no | rejected | yes | no |
 | `assign` | no | no | allowed | yes | no |
 | `git_panel` | no | yes | allowed | yes | no |
+| `action_menu` | no | no | allowed | yes | no |
 | `dispatch` | no | no | allowed | yes | no |
 | `pr_list` | no | yes (scope: pr only, never inferred) | allowed | yes | no |
 | `milestone_list` | no | no | allowed | yes | no |
@@ -274,6 +275,13 @@ token.
 `Board`'s mode to `trust_confirm` yet, so `keymaps: trust_confirm: {...}` is
 accepted and fully validated at load time with no observable runtime effect
 until #644 wires up the mode's dispatch seam.
+
+`action_menu` (mobile compact UI) is opened by `view.action_menu` (default
+`enter` in the normal and detail tables) and dispatched through
+`keymap_panels.go`'s `runActionMenuCommand`. It is a command-only, single-key
+surface (no inline actions, no key sequences): its rows are derived from the
+origin mode's table and run through the same `dispatchBinding` leaf a key
+press uses.
 
 `filter` gained the `filter.clear_all` command id (#653): the picker is now
 stateful multi-select (`filter.select`/`filter.clear_all` toggle entries

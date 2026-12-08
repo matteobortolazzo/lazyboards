@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 	"github.com/matteobortolazzo/lazyboards/internal/provider"
 )
 
@@ -691,5 +692,123 @@ func TestNumberKey_IgnoredInConfigMode(t *testing.T) {
 	// Should still be in configMode.
 	if b.mode != configMode {
 		t.Errorf("mode = %d after '2' in configMode, want %d (configMode)", b.mode, configMode)
+	}
+}
+
+// --- Home / End jump to the first / last card (mobile key-bar gaps, 6/9) ---
+
+// newJumpBoard builds a single-column board of count cards where every even
+// numbered card carries the "even" label and an "Even" title (odd cards get
+// "Odd"), so label filters and title searches both hide half the list.
+func newJumpBoard(t *testing.T, count int) Board {
+	t.Helper()
+	cards := make([]provider.Card, count)
+	for i := range cards {
+		number := i + 1
+		parity, labels := "Odd", []provider.Label{{Name: "odd"}}
+		if number%2 == 0 {
+			parity, labels = "Even", []provider.Label{{Name: "even"}}
+		}
+		cards[i] = provider.Card{Number: number, Title: fmt.Sprintf("%s card %d", parity, number), Labels: labels}
+	}
+	b := NewBoard(provider.NewFakeProvider(), nil, nil, nil, "", "", "", 0, 0, "Working", false, false, nil, nil, true)
+	m, _ := b.Update(boardFetchedMsg{board: provider.Board{Columns: []provider.Column{{Title: "Col", Cards: cards}}}})
+	board, ok := m.(Board)
+	if !ok {
+		t.Fatalf("Update returned %T, want Board", m)
+	}
+	board.Width = 120
+	board.Height = 40
+	return board
+}
+
+func TestNormalMode_EndAndHome_JumpToLastAndFirstCard(t *testing.T) {
+	b := newJumpBoard(t, 12)
+	last := len(b.visibleCards()) - 1
+
+	b = sendKey(t, b, arrowMsg(tea.KeyEnd))
+	if got := b.Columns[b.ActiveTab].Cursor; got != last {
+		t.Errorf("cursor = %d after end, want the last card %d", got, last)
+	}
+	if b.mode != normalMode {
+		t.Errorf("mode = %v after end, want normalMode", b.mode)
+	}
+
+	b = sendKey(t, b, arrowMsg(tea.KeyHome))
+	if got := b.Columns[b.ActiveTab].Cursor; got != 0 {
+		t.Errorf("cursor = %d after home, want 0", got)
+	}
+}
+
+func TestNormalMode_HomeEnd_StayWithinAFilteredList(t *testing.T) {
+	b := newJumpBoard(t, 12)
+	setActiveFilter(&b, filterByLabel, "even")
+	visible := b.visibleCards()
+	if len(visible) == 0 || len(visible) == 12 {
+		t.Fatalf("precondition: the filter should hide some cards, got %d visible", len(visible))
+	}
+
+	b = sendKey(t, b, arrowMsg(tea.KeyEnd))
+
+	if got, want := b.selectedCard().Number, visible[len(visible)-1].Number; got != want {
+		t.Errorf("selected card = #%d after end under a filter, want the last visible card #%d", got, want)
+	}
+	b = sendKey(t, b, arrowMsg(tea.KeyHome))
+	if got, want := b.selectedCard().Number, visible[0].Number; got != want {
+		t.Errorf("selected card = #%d after home under a filter, want the first visible card #%d", got, want)
+	}
+}
+
+func TestNormalMode_End_RespectsAnActiveSearch(t *testing.T) {
+	b := newJumpBoard(t, 12)
+	b = sendKey(t, b, keyMsg("/"))
+	for _, ch := range "even" {
+		b = sendKey(t, b, keyMsg(string(ch)))
+	}
+	b = sendKey(t, b, arrowMsg(tea.KeyEnter))
+	visible := b.visibleCards()
+	if len(visible) == 0 || len(visible) == 12 {
+		t.Fatalf("precondition: the search should hide some cards, got %d visible", len(visible))
+	}
+
+	b = sendKey(t, b, arrowMsg(tea.KeyEnd))
+
+	if got, want := b.selectedCard().Number, visible[len(visible)-1].Number; got != want {
+		t.Errorf("selected card = #%d after end under a search, want the last match #%d", got, want)
+	}
+}
+
+func TestNormalMode_HomeEnd_OnEmptyColumnAreNoOps(t *testing.T) {
+	b, _ := newBoardWithEmptyColumn(t, nil)
+
+	b = sendKey(t, b, arrowMsg(tea.KeyEnd))
+	b = sendKey(t, b, arrowMsg(tea.KeyHome))
+
+	if got := b.Columns[b.ActiveTab].Cursor; got != 0 {
+		t.Errorf("cursor = %d on an empty column, want 0", got)
+	}
+}
+
+func TestNormalMode_HomeEnd_RemapToF1F2AndUnbind(t *testing.T) {
+	b := newJumpBoard(t, 12)
+	b = boardWithOverrideKeymap(t, b, map[keymap.Mode]keymap.Table{
+		keymap.ModeNormal: {
+			"end": keymap.UnboundBinding(),
+			"f1":  keymap.CommandBinding(keymap.CommandNavCursorLast),
+			"f2":  keymap.CommandBinding(keymap.CommandNavCursorFirst),
+		},
+	}, nil)
+
+	b = sendKey(t, b, arrowMsg(tea.KeyEnd))
+	if got := b.Columns[b.ActiveTab].Cursor; got != 0 {
+		t.Errorf("cursor = %d after the unbound end key, want 0", got)
+	}
+	b = sendKey(t, b, arrowMsg(tea.KeyF1))
+	if got, last := b.Columns[b.ActiveTab].Cursor, len(b.visibleCards())-1; got != last {
+		t.Errorf("cursor = %d after remapped f1 (nav.cursor_last), want %d", got, last)
+	}
+	b = sendKey(t, b, arrowMsg(tea.KeyF2))
+	if got := b.Columns[b.ActiveTab].Cursor; got != 0 {
+		t.Errorf("cursor = %d after remapped f2 (nav.cursor_first), want 0", got)
 	}
 }

@@ -81,6 +81,16 @@ const (
 	// cenci windows).
 	ModeAgentList Mode = "agent_list"
 
+	// ModeActionMenu is the action menu (mobile compact UI): a modal list of
+	// the commands reachable from normal/detail mode, runnable with arrows +
+	// Enter so a keyboard-less client can reach every binding. It is opened by
+	// view.action_menu (default "enter" in normal and detail mode).
+	// It is a command-panel surface like ModeGitPanel but, unlike it, never
+	// dispatches inline actions or key sequences: its table only holds
+	// BindingCommand entries and every row it lists dispatches through the
+	// opener's own mode, not through this one.
+	ModeActionMenu Mode = "action_menu"
+
 	// ModeTrustConfirm is the in-app re-trust prompt (#640/#643/#644):
 	// unlike every other mode above, it has no keypress/tea.Msg entry point
 	// -- it is decided by main.go's trustConfirmEntry, before
@@ -126,6 +136,7 @@ var modes = []Mode{
 	ModePRList,
 	ModeMilestoneList,
 	ModeAgentList,
+	ModeActionMenu,
 	ModeTrustConfirm,
 }
 

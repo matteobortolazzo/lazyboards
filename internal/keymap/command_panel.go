@@ -1,7 +1,7 @@
 package keymap
 
 // Command ids for the git panel and dispatch modal surfaces cataloged by
-// #508 PR 1. The git panel's six lazygit-style action keys (P/p/f/m/s/S) are
+// #508 PR 1, plus the action menu's four (mobile compact UI 3/9). The git panel's six lazygit-style action keys (P/p/f/m/s/S) are
 // not commands -- they resolve to inline Action bindings seeded from
 // config.DefaultGitActions(), duplicated as literals in defaults_panel.go
 // since internal/keymap must not import internal/config (binding.go).
@@ -10,6 +10,11 @@ const (
 	CommandGitPanelRun   CommandID = "git_panel.run"
 	CommandGitPanelNext  CommandID = "git_panel.next"
 	CommandGitPanelPrev  CommandID = "git_panel.prev"
+
+	CommandActionMenuClose CommandID = "action_menu.close"
+	CommandActionMenuRun   CommandID = "action_menu.run"
+	CommandActionMenuNext  CommandID = "action_menu.next"
+	CommandActionMenuPrev  CommandID = "action_menu.prev"
 
 	CommandDispatchClose        CommandID = "dispatch.close"
 	CommandDispatchToggleEnroll CommandID = "dispatch.toggle_enroll"
@@ -26,6 +31,11 @@ var panelCommands = []Command{
 	{CommandGitPanelRun, "Run"},
 	{CommandGitPanelNext, "Navigate"},
 	{CommandGitPanelPrev, "Navigate"},
+
+	{CommandActionMenuClose, "Cancel"},
+	{CommandActionMenuRun, "Run"},
+	{CommandActionMenuNext, "Navigate"},
+	{CommandActionMenuPrev, "Navigate"},
 
 	{CommandDispatchClose, "Close"},
 	{CommandDispatchToggleEnroll, "Enroll/Unenroll"},

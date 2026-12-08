@@ -40,6 +40,9 @@ import (
 // (trustConfirmEntry, main.go) against a deliberately stale trust store,
 // then applies the result the same way main.go does, rather than a bare
 // b.mode assignment that would bypass that decision logic entirely.
+//
+// keymap.ModeActionMenu (mobile compact UI) is entered with enter like any
+// other keypress-opened mode, so it is a normal matrix case.
 
 // newUniversalQuitConfig loads localYAML through the real config.Load
 // pipeline, failing the test on error.
@@ -343,6 +346,14 @@ func TestUniversalQuit_DispatchesInEveryMode(t *testing.T) {
 			b = sendKey(t, b, keyMsg("A"))
 			if b.mode != agentListMode {
 				t.Fatalf("precondition: mode = %d, want agentListMode", b.mode)
+			}
+			return b
+		}},
+		{"action_menu", keymap.ModeActionMenu, func(t *testing.T) Board {
+			b, _ := newUniversalQuitBoard(t, universalQuitKeymapYAML(keymap.ModeActionMenu), nil, nil)
+			b = sendKey(t, b, arrowMsg(tea.KeyEnter))
+			if b.mode != actionMenuMode {
+				t.Fatalf("precondition: mode = %d, want actionMenuMode", b.mode)
 			}
 			return b
 		}},
