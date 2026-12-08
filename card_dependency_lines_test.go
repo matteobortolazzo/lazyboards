@@ -416,7 +416,7 @@ func TestCardStatusLines_BlockedByLine_PrependedAheadOfSubIssue(t *testing.T) {
 	if !strings.Contains(lines[2], wantAgentBadge) {
 		t.Errorf("lines[2] = %q, want the agent line third", lines[2])
 	}
-	wantPR := prStatusPrefix("mergeable") + "#11"
+	wantPR := prStatusPrefix(nerdGlyphs, "mergeable") + "#11"
 	if !strings.Contains(lines[3], wantPR) {
 		t.Errorf("lines[3] = %q, want the PR line fourth", lines[3])
 	}
@@ -928,7 +928,7 @@ func TestCardStatusLines_BlockingLine_BetweenBlockedAndSubIssue(t *testing.T) {
 	if !strings.Contains(lines[3], wantAgentBadge) {
 		t.Errorf("lines[3] = %q, want the agent line fourth", lines[3])
 	}
-	wantPR := prStatusPrefix("mergeable") + "#11"
+	wantPR := prStatusPrefix(nerdGlyphs, "mergeable") + "#11"
 	if !strings.Contains(lines[4], wantPR) {
 		t.Errorf("lines[4] = %q, want the PR line fifth", lines[4])
 	}

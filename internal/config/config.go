@@ -103,6 +103,7 @@ type Config struct {
 	SystemUsage      *bool          `yaml:"system_usage,omitempty"`
 	SortOrder        *string        `yaml:"sort_order,omitempty"`
 	Layout           *string        `yaml:"layout,omitempty"`
+	Glyphs           *string        `yaml:"glyphs,omitempty"`
 	Keymaps          *Keymaps       `yaml:"keymaps,omitempty"`
 	// LocalHash is the content hash of the local config file Load() read
 	// (in "sha256:<hex>" form, see HashLocalConfig), or "" if no local file
@@ -156,6 +157,25 @@ func (c Config) LayoutValue() string {
 		return LayoutAuto
 	}
 	return *c.Layout
+}
+
+// Glyph sets accepted by the glyphs config field. auto picks the plain set in
+// the compact layout and the Nerd Font set otherwise; nerd and plain force one
+// set in both layouts.
+const (
+	GlyphsAuto  = "auto"
+	GlyphsNerd  = "nerd"
+	GlyphsPlain = "plain"
+)
+
+// GlyphsValue returns the configured glyph set preference, or GlyphsAuto when
+// the field is not set. Load() validates the value, so anything reaching here
+// from a loaded config is one of the three constants.
+func (c Config) GlyphsValue() string {
+	if c.Glyphs == nil {
+		return GlyphsAuto
+	}
+	return *c.Glyphs
 }
 
 // WorkingLabelValue returns the configured working label, or DefaultWorkingLabel if not set.
@@ -315,6 +335,9 @@ func Load(globalPath, localPath string, trust Trust) (Config, error) {
 		if err := validateLayout(cfg.Layout, globalPath); err != nil {
 			return Config{}, err
 		}
+		if err := validateGlyphs(cfg.Glyphs, globalPath); err != nil {
+			return Config{}, err
+		}
 	}
 
 	// Identity fields (provider, repo, project) only come from local config,
@@ -370,6 +393,9 @@ func Load(globalPath, localPath string, trust Trust) (Config, error) {
 			return Config{}, err
 		}
 		if err := validateLayout(cfg.Layout, localPath); err != nil {
+			return Config{}, err
+		}
+		if err := validateGlyphs(cfg.Glyphs, localPath); err != nil {
 			return Config{}, err
 		}
 
@@ -728,6 +754,19 @@ func validateLayout(layout *string, path string) error {
 		return nil
 	}
 	return fmt.Errorf("%s: layout must be %q, %q or %q, got %q", path, LayoutAuto, LayoutCompact, LayoutWide, *layout)
+}
+
+// validateGlyphs rejects any glyphs value other than the three accepted sets,
+// for the same reasons and at the same point as validateLayout.
+func validateGlyphs(glyphs *string, path string) error {
+	if glyphs == nil {
+		return nil
+	}
+	switch *glyphs {
+	case GlyphsAuto, GlyphsNerd, GlyphsPlain:
+		return nil
+	}
+	return fmt.Errorf("%s: glyphs must be %q, %q or %q, got %q", path, GlyphsAuto, GlyphsNerd, GlyphsPlain, *glyphs)
 }
 
 // validateColumns checks that columns are valid and applies defaults if empty.

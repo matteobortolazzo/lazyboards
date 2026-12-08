@@ -910,7 +910,7 @@ func TestPRList_View_NonSelectedRowKeepsColoredStatusGlyph(t *testing.T) {
 		t.Fatalf("view missing expected PR rows; got:\n%s", view)
 	}
 
-	coloredGlyph := prStatusPrefix("mergeable")
+	coloredGlyph := prStatusPrefix(nerdGlyphs, "mergeable")
 	if coloredGlyph == mutedRowStyle.Render(prStatusSymbol("mergeable")) {
 		t.Fatal("test setup: the colored glyph and a muted rendering must differ (color profile not forced?)")
 	}

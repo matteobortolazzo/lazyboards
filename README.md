@@ -100,6 +100,8 @@ The opposite direction renders too: a card that blocks other open issues shows a
 
 If a card has GitHub's native sub-issue relationships, they render as muted gray status lines above the agent/PR lines: a `󰙅` line shows a parent card's completed/total sub-issue count (e.g. `󰙅 2/3`), and a `󱞫` line shows a child card's parent issue number (e.g. `󱞫 #12`). A card that's both a parent and a child shows both lines, parent first; a card with neither relationship shows no extra line. The full status-line order beneath a card's title is: blocked-by line, then blocking line, then sub-issue line(s), then agent line(s), then PR line(s) — dependency state first, then structure, then activity. Sub-issue lines are gray by design on every card. Agent badges, PR status glyphs, and the per-label color dots next to a card title keep their assigned colors on non-focused cards too — only the title text mutes — preserving cross-card color-coded scanning.
 
+**Glyph sets.** The marks above (linked PR, sub-issue parent/child, blocked-by, blocking, and the working-label spinner after a card title) are Nerd Font glyphs by default. A terminal font without them, such as most phone terminal apps, draws empty boxes, so a plain set built from widely available Unicode exists too, one cell wide each like their Nerd counterparts: `⇄` linked PR (card PR lines, PR list rows, the status-bar PR count and its help legend), `⊞` sub-issue parent, `↳` sub-issue child, `⊘` blocked-by (also the Blocked row of the filter picker), `⊣` blocking, `↻` working spinner. The `glyphs` config key chooses the set: `auto` (the default) uses the plain set in the [compact layout](#compact-layout) and the Nerd Font set otherwise, so the two-pane layout looks exactly as before; `nerd` or `plain` force one set in both layouts. Rows of the filter picker's Hierarchy tab follow the same set.
+
 The board auto-refreshes in the background (default: every 5 minutes). Press `r` for an immediate refresh.
 
 ### Dispatch Panel
@@ -193,6 +195,7 @@ Place shared settings in `~/.config/lazyboards/config.yml` for options that appl
 | `update_check` | bool | `true` | Check for newer lazyboards releases on startup and show a sticky notice when one is available |
 | `system_usage` | bool | `true` | Show live host CPU and memory usage in the status bar (Linux only; see [System Usage Segment](#system-usage-segment)) |
 | `layout` | string | `auto` | `auto`, `compact` or `wide`: `auto` switches to the single-pane [compact layout](#compact-layout) below 80 columns; `compact` or `wide` force one layout at any width (local config over global; any other value is rejected at startup, naming the file) |
+| `glyphs` | string | `auto` | `auto`, `nerd` or `plain`: the glyph set for card status lines, filter rows and the status-bar PR count (see [Glyph sets](#how-it-works)). `auto` uses plain Unicode glyphs in the [compact layout](#compact-layout) and Nerd Font glyphs otherwise; `nerd` or `plain` force one set in both layouts (local config over global; any other value is rejected at startup, naming the file) |
 | `sort_order` | string | `oldest` | Card sort direction by creation date: `oldest` or `newest` created first (board-wide; sets the starting direction, and `s` toggles it) |
 | `cleanup` | string | — | Default cleanup command applied to every column that doesn't set its own (see [Column Cleanup](#column-cleanup)) |
 | `columns` | list | `[New, Refined, Implementing]` | Column definitions (name, cleanup) |
@@ -1108,7 +1111,7 @@ keymaps:
 
 ## Compact Layout
 
-When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes. The `layout` config key overrides this (`layout: compact` always, `layout: wide` never; the default is `auto`).
+When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes. The `layout` config key overrides this (`layout: compact` always, `layout: wide` never; the default is `auto`). The compact layout also swaps the Nerd Font glyphs for plain Unicode ones (the `glyphs` key, see [Glyph sets](#how-it-works)).
 
 - **Header**: one row showing only the active column, `< In Progress (3)  2/4 >` (title, card count, position). While a filter or search is active the count takes the filtered form `(2/3) ●`, as in the tab bar.
 - **List screen**: the card list at full width, with the status bar below.

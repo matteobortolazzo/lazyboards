@@ -627,6 +627,31 @@ func TestSave_PreservesLayout(t *testing.T) {
 	}
 }
 
+// The glyphs: preference is rewritten with the rest of the decoded struct, so a
+// hand-set value must survive a config-modal save.
+func TestSave_PreservesGlyphs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yml")
+	if err := os.WriteFile(path, []byte("provider: github\nrepo: a/b\nglyphs: plain\n"), 0600); err != nil {
+		t.Fatalf("failed to write config: %v", err)
+	}
+
+	if err := Save(path, "github", "owner/repo", ""); err != nil {
+		t.Fatalf("Save() returned unexpected error: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("failed to read saved config: %v", err)
+	}
+	var cfg Config
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		t.Fatalf("saved file is not valid YAML: %v", err)
+	}
+	if got := cfg.GlyphsValue(); got != GlyphsPlain {
+		t.Errorf("GlyphsValue() after Save = %q, want %q", got, GlyphsPlain)
+	}
+}
+
 func TestSave_UntrustedPreWrite_NeverGrantsTrust(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yml")

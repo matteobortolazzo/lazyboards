@@ -699,3 +699,77 @@ func TestLayoutValue_NilDefaultsToAuto(t *testing.T) {
 		t.Errorf("LayoutValue() = %q when Layout is nil, want %q", got, LayoutAuto)
 	}
 }
+
+// --- glyphs config (mobile UI polish, 1/5) ---
+
+func TestLoad_Glyphs_DefaultsToAutoWhenOmitted(t *testing.T) {
+	result := mustLoadConfig(t, "provider: github\n", "")
+
+	if result.Glyphs != nil {
+		t.Errorf("Glyphs should be nil when omitted, got %q", *result.Glyphs)
+	}
+	if got := result.GlyphsValue(); got != GlyphsAuto {
+		t.Errorf("GlyphsValue() = %q, want %q (default)", got, GlyphsAuto)
+	}
+}
+
+func TestLoad_Glyphs_ExplicitValues(t *testing.T) {
+	for _, want := range []string{GlyphsAuto, GlyphsNerd, GlyphsPlain} {
+		t.Run(want, func(t *testing.T) {
+			result := mustLoadConfig(t, "provider: github\nglyphs: "+want+"\n", "")
+
+			if got := result.GlyphsValue(); got != want {
+				t.Errorf("GlyphsValue() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestLoad_Glyphs_LocalOverridesGlobal(t *testing.T) {
+	result := mustLoadConfig(t, "glyphs: nerd\n", "glyphs: plain\n")
+
+	if got := result.GlyphsValue(); got != GlyphsPlain {
+		t.Errorf("GlyphsValue() = %q, want %q (local should override global)", got, GlyphsPlain)
+	}
+}
+
+func TestLoad_Glyphs_GlobalInheritedWhenLocalOmits(t *testing.T) {
+	result := mustLoadConfig(t, "glyphs: plain\n", "provider: github\n")
+
+	if got := result.GlyphsValue(); got != GlyphsPlain {
+		t.Errorf("GlyphsValue() = %q, want %q (global should be inherited)", got, GlyphsPlain)
+	}
+}
+
+// An unrecognized value (including an empty one) is a typo, not a request for
+// the default; the error names the file that holds it and the key.
+func TestLoad_Glyphs_InvalidValueRejectedNamingFileAndKey(t *testing.T) {
+	cases := []struct {
+		name, global, local, wantFile string
+	}{
+		{"global typo", "glyphs: emoji\n", "", "global.yml"},
+		{"local typo", "", "glyphs: emoji\n", "local.yml"},
+		{"local empty value", "", "glyphs: \"\"\n", "local.yml"},
+		{"local wrong case", "", "glyphs: Plain\n", "local.yml"},
+		{"local typo over valid global", "glyphs: nerd\n", "glyphs: nerdy\n", "local.yml"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := loadConfigFromStrings(t, tc.global, tc.local)
+			if err == nil {
+				t.Fatal("Load() returned no error for an invalid glyphs value, want one")
+			}
+			for _, want := range []string{tc.wantFile, "glyphs"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not name %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestGlyphsValue_NilDefaultsToAuto(t *testing.T) {
+	if got := (Config{}).GlyphsValue(); got != GlyphsAuto {
+		t.Errorf("GlyphsValue() = %q when Glyphs is nil, want %q", got, GlyphsAuto)
+	}
+}

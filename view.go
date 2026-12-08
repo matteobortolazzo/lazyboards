@@ -94,7 +94,9 @@ func (b Board) View() string {
 	// Help bar. Session-scoped agent counts (all six statuses) and the
 	// repo-wide open-PR total render as an always-visible prefix.
 	running, needInput, done, failed, stopped, idle := b.agentCounts()
-	helpBar := b.statusBar.View(innerWidth, running, needInput, b.prIndicatorCount(), done, failed, stopped, idle)
+	statusBar := b.statusBar
+	statusBar.prGlyph = b.glyphs().linkedPR
+	helpBar := statusBar.View(innerWidth, running, needInput, b.prIndicatorCount(), done, failed, stopped, idle)
 	if b.refreshing {
 		helpBar = b.spinner.View() + " Refreshing..."
 	}
@@ -742,7 +744,7 @@ func prStatusStyle(status string) lipgloss.Style {
 const prStatusSymbolWidth = 1
 
 // prStatusPrefix renders the fixed-width prefix column for a PR list row:
-// the purple linkedPRGlyph marker followed by the status glyph, padded to a
+// the purple linked-PR marker (g.linkedPR) followed by the status glyph, padded to a
 // fixed rendered width (prStatusSymbolWidth + a separator space) so
 // unknown-status rows (no glyph) occupy exactly the same column width as
 // known-status rows -- otherwise the "#NN" column jitters left/right
@@ -758,14 +760,14 @@ const prStatusSymbolWidth = 1
 // for "this ticket has a linked PR, in this state", so it is deliberately
 // exempt from the non-selected muting convention that grays plain row text
 // (see selectedRowStyle).
-func prStatusPrefix(status string) string {
+func prStatusPrefix(g glyphSet, status string) string {
 	symbol := prStatusSymbol(status)
 	pad := prStatusSymbolWidth - lipgloss.Width(symbol)
 	if pad < 0 {
 		pad = 0
 	}
 	statusColumn := strings.Repeat(" ", pad) + prStatusStyle(status).Render(symbol) + " "
-	return prIndicatorStyle.Render(linkedPRGlyph) + " " + statusColumn
+	return prIndicatorStyle.Render(g.linkedPR) + " " + statusColumn
 }
 
 // renderProgressBar renders a `▓▓▓░░` style progress bar of the given cell
@@ -803,14 +805,15 @@ func renderProgressBar(percentage float64, width int, muted bool) string {
 // title via cardStatusLines (#439).
 // Returns the assembled text and the rune-length of the number prefix (for wrap indentation).
 // columnNames controls which labels are hidden from the dot display.
-// workingLabel is the configured label name that triggers the spinner icon.
-func cardDisplayText(card Card, columnNames []string, workingLabel string) (string, int) {
+// workingLabel is the configured label name that triggers the spinner icon,
+// drawn from the active glyph set g.
+func cardDisplayText(card Card, columnNames []string, workingLabel string, g glyphSet) (string, int) {
 	prefix := fmt.Sprintf("#%d ", card.Number)
 	text := prefix + sanitizeSingleLine(card.Title)
 	// Spinner icon uses case-insensitive match against the configured working label.
 	for _, label := range card.Labels {
 		if workingLabel != "" && strings.EqualFold(label.Name, workingLabel) {
-			text += " \uf110"
+			text += " " + g.working
 			break
 		}
 	}
@@ -822,48 +825,27 @@ func cardDisplayText(card Card, columnNames []string, workingLabel string) (stri
 	return text, len([]rune(prefix))
 }
 
-// subIssueParentGlyph marks a card that has sub-issues (a parent), followed
-// by its completed/total sub-issue count -- e.g. "󰙅 2/3" (#460, #475).
-const subIssueParentGlyph = "\U000F0645"
-
-// subIssueChildGlyph marks a card that has a parent issue (a child),
-// followed by "#<parentNumber>" -- e.g. "󱞫 #12" (#460). Points up-right
-// (nf-md-arrow_right_top) toward the parent, rather than down, so the
-// direction reads as "this points to its parent" at a glance.
-const subIssueChildGlyph = "\U000F17AB"
-
-// filterRowGlyph returns the card glyph shown before a Hierarchy or
-// Dependencies filter row in the picker, or "" for any other row (#663).
-// Render-time only: the stored row value and the status-bar segment stay
-// glyph-free. Unblocked and Leaves have no card-side glyph, so they render plain.
-func filterRowGlyph(item filterItem) string {
+// filterRowGlyph returns the card glyph (from the active set g) shown before a
+// Hierarchy or Dependencies filter row in the picker, or "" for any other row
+// (#663). Render-time only: the stored row value and the status-bar segment
+// stay glyph-free. Unblocked and Leaves have no card-side glyph, so they
+// render plain.
+func filterRowGlyph(g glyphSet, item filterItem) string {
 	switch item.itemType {
 	case filterByHierarchy:
 		switch {
 		case strings.EqualFold(item.value, hierarchyParentsValue):
-			return subIssueParentGlyph
+			return g.subIssueParent
 		case strings.EqualFold(item.value, hierarchySubIssuesValue):
-			return subIssueChildGlyph
+			return g.subIssueChild
 		}
 	case filterByDependency:
 		if strings.EqualFold(item.value, dependencyBlockedValue) {
-			return blockedByGlyph
+			return g.blockedBy
 		}
 	}
 	return ""
 }
-
-// blockedByGlyph marks a card that is blocked by at least one open issue,
-// followed by up to 3 named "#N"/"owner/repo#N" blockers and a "+N"
-// remainder -- e.g. "󰂭 #1 #2 #3 +2" (#631, PR 1/2).
-const blockedByGlyph = "\U000F00AD"
-
-// blockingGlyph marks a card that blocks at least one other open issue,
-// followed by the open blocking count -- e.g. "󰳘 3" (#631, PR 2/2). The
-// blocking direction is deliberately count-only: it is structural context
-// ("other work waits on this"), not a call to action, so it never names
-// the blocked issues the way the blocked-by line names blockers.
-const blockingGlyph = "\U000F0CD8"
 
 // openBlockers filters card's Blockers to the open ones, preserving
 // GitHub's returned order. State is compared case-insensitively against
@@ -903,7 +885,7 @@ func (b Board) blockerLabel(blocker Blocker) string {
 // form ("<glyph> +N").
 func (b Board) composeBlockedLine(named []Blocker, remainder int) string {
 	parts := make([]string, 0, len(named)+2)
-	parts = append(parts, blockedByGlyph)
+	parts = append(parts, b.glyphs().blockedBy)
 	for _, blocker := range named {
 		parts = append(parts, b.blockerLabel(blocker))
 	}
@@ -980,7 +962,7 @@ func (b Board) blockedByLine(card Card, indentWidth, contentWidth int) string {
 // authority, so a card whose blocked dependents have all closed shows no
 // line; a malformed/negative value from a hostile or buggy
 // GraphQL-compatible host is treated as "none" rather than composing a
-// "󰳘 -1" row).
+// "<glyph> -1" row).
 //
 // Unlike the blocked-by line this one needs no width *fitting*: "<glyph> N"
 // is bounded by construction, with nothing to drop. It is still clamped to
@@ -995,7 +977,7 @@ func (b Board) blockingLine(card Card, indentWidth, contentWidth int) string {
 	if card.BlockingCount <= 0 {
 		return ""
 	}
-	content := fmt.Sprintf("%s %d", blockingGlyph, card.BlockingCount)
+	content := fmt.Sprintf("%s %d", b.glyphs().blocking, card.BlockingCount)
 	return strings.Repeat(" ", indentWidth) + subIssueStyle.Render(truncateCell(content, contentWidth-indentWidth))
 }
 
@@ -1023,6 +1005,7 @@ func (b Board) blockingLine(card Card, indentWidth, contentWidth int) string {
 // The blocked-by line is likewise exempt, keeping its hue-215 warning color
 // on every card regardless of focus.
 func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []string {
+	g := b.glyphs()
 	indent := strings.Repeat(" ", indentWidth)
 	var lines []string
 	if line := b.blockedByLine(card, indentWidth, contentWidth); line != "" {
@@ -1032,10 +1015,10 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 		lines = append(lines, line)
 	}
 	if card.SubIssueCount > 0 {
-		lines = append(lines, indent+subIssueStyle.Render(fmt.Sprintf("%s %d/%d", subIssueParentGlyph, card.SubIssueCompleted, card.SubIssueCount)))
+		lines = append(lines, indent+subIssueStyle.Render(fmt.Sprintf("%s %d/%d", g.subIssueParent, card.SubIssueCompleted, card.SubIssueCount)))
 	}
 	if card.ParentNumber > 0 {
-		lines = append(lines, indent+subIssueStyle.Render(fmt.Sprintf("%s #%d", subIssueChildGlyph, card.ParentNumber)))
+		lines = append(lines, indent+subIssueStyle.Render(fmt.Sprintf("%s #%d", g.subIssueChild, card.ParentNumber)))
 	}
 	for _, w := range b.cardAgentWindows(card.Number) {
 		badge := agentBadgeText(w.Status, w.Agent)
@@ -1046,7 +1029,7 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 	}
 	for _, pr := range card.LinkedPRs {
 		status := prStatus(pr)
-		lines = append(lines, indent+prStatusPrefix(status)+fmt.Sprintf("#%d", pr.Number))
+		lines = append(lines, indent+prStatusPrefix(g, status)+fmt.Sprintf("#%d", pr.Number))
 	}
 	return lines
 }
@@ -1058,7 +1041,7 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 // (docs/list-cursor-invariants.md) -- they must never disagree about a
 // card's rendered height.
 func (b Board) cardLineCount(card Card, contentWidth int, columnNames []string) int {
-	text, prefixLen := cardDisplayText(card, columnNames, b.workingLabel)
+	text, prefixLen := cardDisplayText(card, columnNames, b.workingLabel, b.glyphs())
 	return len(wrapTitle(text, contentWidth, prefixLen)) + len(b.cardStatusLines(card, prefixLen, contentWidth))
 }
 
@@ -1214,7 +1197,7 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 	}
 	var allCards []wrappedCard
 	for j, card := range col.Cards {
-		text, prefixLen := cardDisplayText(card, columnNames, b.workingLabel)
+		text, prefixLen := cardDisplayText(card, columnNames, b.workingLabel, b.glyphs())
 		hasWorking := false
 		for _, label := range card.Labels {
 			if b.workingLabel != "" && strings.EqualFold(label.Name, b.workingLabel) {
@@ -1226,7 +1209,13 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 		// Style Working indicator.
 		if hasWorking && len(lines) > 0 {
 			last := len(lines) - 1
-			lines[last] = strings.Replace(lines[last], "\uf110", workingIndicatorStyle.Render("\uf110"), 1)
+			// The spinner trails the title, so its last occurrence is the
+			// one cardDisplayText appended (a plain-set title may hold the
+			// same symbol).
+			spinner := b.glyphs().working
+			if at := strings.LastIndex(lines[last], spinner); at >= 0 {
+				lines[last] = lines[last][:at] + workingIndicatorStyle.Render(spinner) + lines[last][at+len(spinner):]
+			}
 		}
 		// Style label dots with per-label colors (skip hidden labels).
 		for _, label := range card.Labels {
@@ -1815,7 +1804,7 @@ func (b Board) viewFilterModal() string {
 				prefix = "* "
 			}
 			display := prefix + sanitizeSingleLine(item.value)
-			if glyph := filterRowGlyph(item); glyph != "" {
+			if glyph := filterRowGlyph(b.glyphs(), item); glyph != "" {
 				display = prefix + glyph + " " + sanitizeSingleLine(item.value)
 			}
 			display = selectedRowStyle(truncateCell(display, contentWidth), i == b.filterCursor)
@@ -2047,7 +2036,7 @@ func (b Board) viewPRListModal() string {
 			entry := b.prList.entries[i]
 			title := truncateCell(sanitizeSingleLine(entry.pr.Title), 32)
 			status := prStatus(entry.pr)
-			prefix := prStatusPrefix(status)
+			prefix := prStatusPrefix(b.glyphs(), status)
 			display := fmt.Sprintf("%s  #%d  %s", prefix, entry.pr.Number, title)
 			if entry.cardNumber != 0 {
 				display += fmt.Sprintf("  —  %s #%d", sanitizeSingleLine(entry.columnTitle), entry.cardNumber)

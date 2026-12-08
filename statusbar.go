@@ -54,6 +54,11 @@ type StatusBar struct {
 	// sysUsage holds the pre-formatted host CPU/memory segment (#677). Empty
 	// hides it.
 	sysUsage string
+	// prGlyph is the linked-PR glyph drawn before the aggregate PR count. The
+	// Board stamps its active glyph set's glyph on a copy of the bar at render
+	// time (the active set depends on the live width); a bar that never gets
+	// one draws the Nerd Font default.
+	prGlyph string
 	// stickyMessage is a separate, non-timed notice (used by the
 	// update-available check, #444). It survives ClearMessage() -- only
 	// ClearStickyMessage() removes it -- and only appears in View() when no
@@ -496,7 +501,11 @@ func (s StatusBar) View(width int, counts ...int) string {
 	// always-visible prefix: omitted when zero, and (because the prefix is
 	// reserved out of the width before hints/tail segments) never truncated.
 	if prCount > 0 {
-		prToken := prIndicatorStyle.Render(linkedPRGlyph + strconv.Itoa(prCount))
+		prGlyph := s.prGlyph
+		if prGlyph == "" {
+			prGlyph = nerdGlyphs.linkedPR
+		}
+		prToken := prIndicatorStyle.Render(prGlyph + strconv.Itoa(prCount))
 		if prefix != "" {
 			prefix += " " + prToken
 		} else {

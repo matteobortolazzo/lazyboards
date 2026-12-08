@@ -26,11 +26,6 @@ import (
 )
 
 // Package-level styles.
-// linkedPRGlyph is the Nerd Font glyph marking a linked pull request. It is
-// rendered per-card (see cardDisplayText) and, prefixed to the aggregate count,
-// in the status-bar PR indicator (see StatusBar.View).
-const linkedPRGlyph = "\ue728"
-
 var (
 	activeBorderTitleStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
 	inactiveBorderTitleStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
@@ -994,6 +989,7 @@ type Board struct {
 	workingLabel                string
 	mouseEnabled                bool
 	layoutPref                  layoutPref
+	glyphPref                   glyphPref
 	labelConfirm                labelConfirmState
 	closeConfirm                closeConfirmState
 	trustConfirm                trustConfirmState
