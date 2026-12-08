@@ -1054,8 +1054,8 @@ func TestBoard_DispatchStatusSegment_AppearsThenClearsLiveViaWatcher(t *testing.
 
 func TestHerdrAndCenciSnapshotsStayIndependent(t *testing.T) {
 	b := newCenciWatchTestBoard(t, nil)
-	b.herdrHost = true
-	agents := &cenciwatch.StateSnapshot{Windows: []cenciwatch.WindowState{{WindowName: "12-work"}}}
+	b.herdrHost, b.repoOwner, b.repoName = true, "org", "project"
+	agents := &cenciwatch.StateSnapshot{Windows: []cenciwatch.WindowState{{WindowName: "12-work", HerdrRepo: "org/project"}}}
 	dispatch := &cenciwatch.DispatchState{Enabled: true}
 	cenci := &cenciwatch.StateSnapshot{Dispatch: dispatch}
 	m, _ := b.Update(herdrSnapshotMsg{snapshot: agents})

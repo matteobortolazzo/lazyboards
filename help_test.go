@@ -597,15 +597,6 @@ func TestHelpMode_ViewShowsAltKeyInNormalMode(t *testing.T) {
 	}
 }
 
-// --- Help Mode: cenci-dependent features labeled ---
-//
-// Agents (A/"g a" keys, "Agents" modal section) and Dispatch (D key,
-// "Dispatch" modal section) both require cenci integration to be configured.
-// They are labeled with a static "(cenci)" annotation in the help popup so
-// users know these features won't do anything useful without cenci set up.
-// See #417. #502 remapped view.agent_list (w -> A), nav.agent (s -> "g a"),
-// and view.dispatch (d -> D).
-
 func TestHelpContent_NormalModeRowsLabeledCenci(t *testing.T) {
 	b := newLoadedTestBoard(t)
 	content := b.buildHelpContent()
@@ -632,8 +623,8 @@ func TestHelpContent_NormalModeRowsLabeledCenci(t *testing.T) {
 			if line == "" {
 				t.Fatalf("Normal Mode section should contain a row for key %q", tt.key)
 			}
-			if !strings.Contains(line, "(cenci)") {
-				t.Errorf("Normal Mode row for key %q should be labeled with '(cenci)', got line %q", tt.key, line)
+			if strings.Contains(line, "(cenci)") != (tt.key == "D") {
+				t.Errorf("wrong backend label for %q: %q", tt.key, line)
 			}
 		})
 	}
@@ -655,19 +646,6 @@ func findSectionHeader(content, want string) string {
 		}
 	}
 	return ""
-}
-
-func TestHelpContent_AgentsSectionHeaderLabeledCenci(t *testing.T) {
-	b := newLoadedTestBoard(t)
-	content := b.buildHelpContent()
-
-	header := findSectionHeader(content, "Agents")
-	if header == "" {
-		t.Fatal("buildHelpContent() should contain an 'Agents' section header")
-	}
-	if !strings.Contains(header, "(cenci)") {
-		t.Errorf("Agents section header should be labeled with '(cenci)', got %q", header)
-	}
 }
 
 func TestHelpContent_DispatchSectionHeaderLabeledCenci(t *testing.T) {

@@ -48,7 +48,7 @@ var helpModeSections = []helpModeSectionSpec{
 	{title: "PR Picker", mode: keymap.ModePRPicker},
 	{title: "Pull Requests", mode: keymap.ModePRList, openedBy: keymap.CommandViewPRList},
 	{title: "Milestones", mode: keymap.ModeMilestoneList, openedBy: keymap.CommandViewMilestoneList},
-	{title: "Agents (cenci)", mode: keymap.ModeAgentList, openedBy: keymap.CommandViewAgentList},
+	{title: "Agents", mode: keymap.ModeAgentList, openedBy: keymap.CommandViewAgentList},
 	{title: "Comment", mode: keymap.ModeComment},
 	{title: "Delete", mode: keymap.ModeDelete, openedBy: keymap.CommandCardDelete},
 	{title: "Close Confirm", mode: keymap.ModeCloseConfirm, openedBy: keymap.CommandCardClose},

@@ -2,7 +2,10 @@ package herdr
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -64,5 +67,43 @@ func TestCloseCancelsPendingPoll(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("pending poll did not end")
+	}
+}
+
+func TestAgentRepoUsesForegroundCheckout(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, contents string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shellRepo := filepath.Join(root, "shell")
+	otherRepo := filepath.Join(root, "other")
+	linked := filepath.Join(root, "worktree")
+	linkedNested := filepath.Join(linked, "cmd")
+	write(filepath.Join(shellRepo, ".git", "config"), "[remote \"origin\"]\nurl = git@github.com:org/shell.git\n")
+	write(filepath.Join(otherRepo, ".git", "config"), "[remote \"origin\"]\nurl = https://github.com/org/other.git\n")
+	worktreeDir := filepath.Join(otherRepo, ".git", "worktrees", "topic")
+	write(filepath.Join(worktreeDir, "commondir"), "../..")
+	write(filepath.Join(linked, ".git"), "gitdir: "+worktreeDir)
+	if err := os.MkdirAll(linkedNested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ foreground, want string }{
+		{linkedNested, "org/other"}, {otherRepo, "org/other"}, {"", "org/shell"}, {root, ""}, {filepath.Join(shellRepo, "removed"), ""}, {"relative", ""},
+	} {
+		row := map[string]string{"title": "42-test", "workspace_id": "w1", "pane_id": "w1:p1", "cwd": shellRepo, "foreground_cwd": tc.foreground}
+		data, err := json.Marshal(map[string]any{"result": map[string]any{"type": "agent_list", "agents": []any{row}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := decodeAgents(data, "w1")
+		if err != nil || len(s.Windows) != 1 || s.Windows[0].HerdrRepo != tc.want {
+			t.Errorf("%q: snapshot %+v, %v; want agent in %q", tc.foreground, s, err, tc.want)
+		}
 	}
 }

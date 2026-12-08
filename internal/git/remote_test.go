@@ -3,6 +3,7 @@ package git
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -341,4 +342,63 @@ func TestCommonDirAbs(t *testing.T) {
 			t.Errorf("CommonDirAbs() = %q, want empty string", got)
 		}
 	})
+}
+
+func TestResolveConfigPathRelativePointers(t *testing.T) {
+	root := t.TempDir()
+	worktree := filepath.Join(root, "worktree")
+	if err := os.Mkdir(worktree, 0700); err != nil {
+		t.Fatal(err)
+	}
+	gitFile := filepath.Join(worktree, ".git")
+	if err := os.WriteFile(gitFile, []byte("gitdir: ../repo/.git/worktrees/topic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	common := filepath.Join(root, "repo", ".git")
+	gitDir := filepath.Join(common, "worktrees", "topic")
+	if err := os.MkdirAll(gitDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gitDir, "commondir"), []byte("../.."), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := ResolveConfigPath(gitFile); got != filepath.Join(common, "config") {
+		t.Errorf("config = %q", got)
+	}
+}
+
+func TestCommonDirPointerMetadata(t *testing.T) {
+	root := t.TempDir()
+	ptr := filepath.Join(root, ".git")
+	write := func(path, value string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(ptr, "gitdir: "+root)
+	common := filepath.Join(root, "commondir")
+	write(common, root)
+	if got, ok := CommonDir(ptr); !ok || got != root {
+		t.Fatalf("absolute commondir resolved to %q", got)
+	}
+	for _, value := range []string{"", strings.Repeat("x", 70000)} {
+		write(common, value)
+		if _, ok := CommonDir(ptr); ok {
+			t.Error("accepted invalid commondir")
+		}
+	}
+	if err := os.Remove(common); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(common, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := CommonDir(ptr); ok {
+		t.Error("treated unreadable commondir as missing")
+	}
+	write(ptr, "gitdir: "+strings.Repeat("x", 70000))
+	if _, ok := CommonDir(ptr); ok {
+		t.Error("accepted oversized gitdir")
+	}
 }

@@ -2,6 +2,8 @@ package git
 
 import (
 	"bufio"
+	"io"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -42,7 +44,7 @@ func CommonDir(gitPath string) (string, bool) {
 		return gitPath, true
 	}
 
-	content, err := os.ReadFile(gitPath)
+	content, err := readGitPointer(gitPath)
 	if err != nil {
 		return "", false
 	}
@@ -53,11 +55,47 @@ func CommonDir(gitPath string) (string, bool) {
 	}
 	gitDir := strings.TrimSpace(strings.TrimPrefix(line, prefix))
 
-	commonDir := gitDir
-	if commondirContent, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-		commonDir = filepath.Join(gitDir, strings.TrimSpace(string(commondirContent)))
+	if gitDir == "" {
+		return "", false
 	}
-	return commonDir, true
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(filepath.Dir(gitPath), gitDir)
+	}
+
+	content, err = readGitPointer(filepath.Join(gitDir, "commondir"))
+	if os.IsNotExist(err) {
+		return gitDir, true
+	}
+	common := strings.TrimSpace(string(content))
+	if err != nil || common == "" {
+		return "", false
+	}
+	if filepath.IsAbs(common) {
+		return common, true
+	}
+	return filepath.Join(gitDir, common), true
+}
+
+// Pointer files contain a single filesystem path. Reject devices and oversized metadata.
+func readGitPointer(path string) ([]byte, error) {
+	const limit = 64 << 10
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, fs.ErrInvalid
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	content, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if len(content) > limit {
+		return nil, fs.ErrInvalid
+	}
+	return content, err
 }
 
 // CommonDirAbs is CommonDir followed by filepath.Abs, so a relative

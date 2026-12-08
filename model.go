@@ -2449,7 +2449,7 @@ func (b Board) agentListEntries() []agentListEntry {
 	windows := b.sessionScopedWindows()
 	entries := make([]agentListEntry, 0, len(windows))
 	for _, w := range windows {
-		num, joined := ticketNumberFromWindowName(w.WindowName)
+		num, joined := b.agentCardNumber(w)
 		if b.agentList.cardNumber != 0 && (!joined || num != b.agentList.cardNumber) {
 			continue
 		}
@@ -2473,7 +2473,7 @@ func (b Board) agentListEntries() []agentListEntry {
 func (b Board) cardAgentWindows(number int) []cenciwatch.WindowState {
 	var windows []cenciwatch.WindowState
 	for _, w := range b.sessionScopedWindows() {
-		if n, ok := ticketNumberFromWindowName(w.WindowName); ok && n == number {
+		if n, ok := b.agentCardNumber(w); ok && n == number {
 			windows = append(windows, w)
 		}
 	}
@@ -2499,6 +2499,14 @@ func (b Board) sessionScopedWindows() []cenciwatch.WindowState {
 		}
 	}
 	return scoped
+}
+
+// agentCardNumber links Herdr panes only when their checkout belongs to the board.
+func (b Board) agentCardNumber(w cenciwatch.WindowState) (int, bool) {
+	if b.herdrHost && (b.repoOwner == "" || b.repoName == "" || !strings.EqualFold(w.HerdrRepo, b.repoOwner+"/"+b.repoName)) {
+		return 0, false
+	}
+	return ticketNumberFromWindowName(w.WindowName)
 }
 
 // ticketNumberFromWindowName parses the ticket number a window name joins to:
