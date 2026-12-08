@@ -45,6 +45,8 @@ type DispatchState struct {
 
 // WindowState describes a single tracked window.
 type WindowState struct {
+	// HerdrPaneID identifies a Herdr-sourced pane and is never read from cenci.
+	HerdrPaneID string `json:"-"`
 	// Session is the tmux session name the window belongs to.
 	Session string `json:"session"`
 	// WindowIndex is the window's index within its session, as a string.
