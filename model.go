@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"hash/fnv"
 	"io"
 	"sort"
@@ -19,7 +18,6 @@ import (
 	"github.com/matteobortolazzo/lazyboards/internal/config"
 	"github.com/matteobortolazzo/lazyboards/internal/debuglog"
 	gitdetect "github.com/matteobortolazzo/lazyboards/internal/git"
-	"github.com/matteobortolazzo/lazyboards/internal/herdr"
 	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 	"github.com/matteobortolazzo/lazyboards/internal/provider"
 	"github.com/matteobortolazzo/lazyboards/internal/sysstat"
@@ -2530,29 +2528,23 @@ func ticketNumberFromWindowName(name string) (int, bool) {
 	return n, true
 }
 
-// switchToAgentWindow focuses the Herdr agent by pane ID, or selects its
-// tmux window and switches the client to its session. Shell-escape every
-// identifier and executable path supplied by the host.
-func (b Board) switchToAgentWindow(w cenciwatch.WindowState) error {
-	var command string
+// focusAgent runs Herdr outside the update loop, or selects the tmux window
+// and switches the client to its session.
+func (b *Board) focusAgent(w cenciwatch.WindowState) tea.Cmd {
 	if b.herdrHost {
-		if w.HerdrPaneID == "" {
-			return errors.New("missing Herdr pane ID")
-		}
-		command = action.ShellEscape(herdr.Executable()) + " agent focus " + action.ShellEscape(w.HerdrPaneID)
-	} else {
-		target := action.ShellEscape(w.Session + ":" + w.WindowIndex)
-		session := action.ShellEscape(w.Session)
-		command = "tmux select-window -t " + target + " && tmux switch-client -t " + session
+		return focusHerdrAgentCmd(w)
 	}
-	stderr, err := b.executor.RunShell(command)
+	target := action.ShellEscape(w.Session + ":" + w.WindowIndex)
+	session := action.ShellEscape(w.Session)
+	output, err := b.executor.RunShell("tmux select-window -t " + target + " && tmux switch-client -t " + session)
 	if err != nil {
-		if msg := strings.TrimSpace(stderr); msg != "" {
-			return errors.New(msg)
+		message := strings.TrimSpace(output)
+		if message == "" {
+			message = err.Error()
 		}
-		return err
+		return b.statusBar.SetTimedMessage("Error: "+message, StatusError, statusMessageDuration)
 	}
-	return nil
+	return b.statusBar.SetTimedMessage("Switched to "+w.WindowName, StatusSuccess, statusMessageDuration)
 }
 
 // agentWindowRef identifies an agent in the modal by its Herdr pane ID or

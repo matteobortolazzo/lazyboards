@@ -44,6 +44,10 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case cleanupFollowUpTickMsg:
 		return b.handleCleanupFollowUpTick(msg)
 
+	case herdrFocusMsg:
+		cmd := b.statusBar.SetTimedMessage(msg.message, msg.level, statusMessageDuration)
+		return b, cmd
+
 	case herdrSnapshotMsg:
 		if msg.err != nil && !b.herdrUnavailable {
 			debuglog.Errorf("Herdr agent list: %v", msg.err)

@@ -18,6 +18,7 @@ import (
 	"github.com/matteobortolazzo/lazyboards/internal/config"
 	"github.com/matteobortolazzo/lazyboards/internal/debuglog"
 	gitdetect "github.com/matteobortolazzo/lazyboards/internal/git"
+	"github.com/matteobortolazzo/lazyboards/internal/herdr"
 	"github.com/matteobortolazzo/lazyboards/internal/keymap"
 	"github.com/matteobortolazzo/lazyboards/internal/provider"
 	"github.com/matteobortolazzo/lazyboards/internal/sysstat"
@@ -40,6 +41,31 @@ func subscribeCenciWatchCmd(w cenciwatch.Watcher) tea.Cmd {
 			return cenciWatchErrorMsg{err: errors.New("cenci: watcher returned nil snapshot")}
 		}
 		return agentSnapshotMsg{snapshot: snap}
+	}
+}
+
+type herdrFocusMsg struct {
+	message string
+	level   StatusLevel
+}
+
+func focusHerdrAgentCmd(w cenciwatch.WindowState) tea.Cmd {
+	return func() tea.Msg {
+		if w.HerdrPaneID == "" {
+			return herdrFocusMsg{"Error: missing Herdr pane ID", StatusError}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, herdr.Executable(), "agent", "focus", w.HerdrPaneID)
+		cmd.WaitDelay = time.Second
+		output, err := cmd.CombinedOutput()
+		if ctx.Err() != nil {
+			return herdrFocusMsg{"Error: Herdr focus timed out", StatusError}
+		}
+		if err != nil {
+			return herdrFocusMsg{"Error: " + cleanupErrorText(string(output), err), StatusError}
+		}
+		return herdrFocusMsg{"Switched to " + w.WindowName, StatusSuccess}
 	}
 }
 
