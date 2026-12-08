@@ -98,7 +98,9 @@ A card with open GitHub issue-dependency blockers renders a `󰂭` status line i
 
 The opposite direction renders too: a card that blocks other open issues shows a `󰳘` line with the count of issues waiting on it (e.g. `󰳘 3`), in the same muted gray as the sub-issue lines rather than the warning hue — other work waiting on this ticket is structural context, not a reason to avoid picking it up. Both counts are GitHub's open-only counts, so a card whose blockers (or whose blocked dependents) have all closed shows no line at all. A card that's both blocked and blocking shows both lines, blocked-by first.
 
-If a card has GitHub's native sub-issue relationships, they render as muted gray status lines above the agent/PR lines: a `󰙅` line shows a parent card's completed/total sub-issue count (e.g. `󰙅 2/3`), and a `󱞫` line shows a child card's parent issue number (e.g. `󱞫 #12`). A card that's both a parent and a child shows both lines, parent first; a card with neither relationship shows no extra line. The full status-line order beneath a card's title is: blocked-by line, then blocking line, then sub-issue line(s), then agent line(s), then PR line(s) — dependency state first, then structure, then activity. Sub-issue lines are gray by design on every card. Agent badges, PR status glyphs, and the per-label color dots next to a card title keep their assigned colors on non-focused cards too — only the title text mutes — preserving cross-card color-coded scanning.
+If a card has GitHub's native sub-issue relationships, they render as muted gray status lines above the agent/PR lines: a `󰙅` line shows a parent card's completed/total sub-issue count (e.g. `󰙅 2/3`), and a `󱞫` line shows a child card's parent issue number (e.g. `󱞫 #12`). A card that's both a parent and a child shows both lines, parent first; a card with neither relationship shows no extra line. (In the [compact layout](#compact-layout) these parts share one ` · `-joined line instead of separate ones, sub-issue parts first, then blocked-by, then blocking.) The full status-line order beneath a card's title is: blocked-by line, then blocking line, then sub-issue line(s), then agent line(s), then PR line(s) — dependency state first, then structure, then activity. Sub-issue lines are gray by design on every card. Agent badges, PR status glyphs, and the per-label color dots next to a card title keep their assigned colors on non-focused cards too — only the title text mutes — preserving cross-card color-coded scanning.
+
+**Glyph sets.** The marks above (linked PR, sub-issue parent/child, blocked-by, blocking, and the working-label spinner after a card title) are Nerd Font glyphs by default. A terminal font without them, such as most phone terminal apps, draws empty boxes, so a plain set built from widely available Unicode exists too, one cell wide each like their Nerd counterparts: `⇄` linked PR (card PR lines, PR list rows, the status-bar PR count and its help legend), `⊞` sub-issue parent, `↳` sub-issue child, `⊘` blocked-by (also the Blocked row of the filter picker), `⊣` blocking, `↻` working spinner. The `glyphs` config key chooses the set: `auto` (the default) uses the plain set in the [compact layout](#compact-layout) and the Nerd Font set otherwise, so the two-pane layout looks exactly as before; `nerd` or `plain` force one set in both layouts. Rows of the filter picker's Hierarchy tab follow the same set.
 
 The board auto-refreshes in the background (default: every 5 minutes). Press `r` for an immediate refresh.
 
@@ -193,6 +195,7 @@ Place shared settings in `~/.config/lazyboards/config.yml` for options that appl
 | `update_check` | bool | `true` | Check for newer lazyboards releases on startup and show a sticky notice when one is available |
 | `system_usage` | bool | `true` | Show live host CPU and memory usage in the status bar (Linux only; see [System Usage Segment](#system-usage-segment)) |
 | `layout` | string | `auto` | `auto`, `compact` or `wide`: `auto` switches to the single-pane [compact layout](#compact-layout) below 80 columns; `compact` or `wide` force one layout at any width (local config over global; any other value is rejected at startup, naming the file) |
+| `glyphs` | string | `auto` | `auto`, `nerd` or `plain`: the glyph set for card status lines, filter rows and the status-bar PR count (see [Glyph sets](#how-it-works)). `auto` uses plain Unicode glyphs in the [compact layout](#compact-layout) and Nerd Font glyphs otherwise; `nerd` or `plain` force one set in both layouts (local config over global; any other value is rejected at startup, naming the file) |
 | `sort_order` | string | `oldest` | Card sort direction by creation date: `oldest` or `newest` created first (board-wide; sets the starting direction, and `s` toggles it) |
 | `cleanup` | string | — | Default cleanup command applied to every column that doesn't set its own (see [Column Cleanup](#column-cleanup)) |
 | `columns` | list | `[New, Refined, Implementing]` | Column definitions (name, cleanup) |
@@ -1008,6 +1011,20 @@ the menu also offers every normal-mode command and custom action, preferring
 the detail-panel binding when a key sequence is bound in both. The Git menu row
 appears only inside a git repository.
 
+In the two-pane layout the menu is a centered box. In the [compact
+layout](#compact-layout) it is a sheet anchored to the bottom of the screen at
+full width, drawn over the board it was opened from, under a heavy rule and an
+`Actions` title. On a terminal at least 24 rows tall (the height of the
+three-row action bar) the rows are spaced: each item is two lines high, and a
+tap on the item's line or on the blank line under it runs it. The sheet leaves
+at least 3 rows of the board visible above it, so a tap outside to close it is
+always possible; when the items do not all fit they scroll a whole item at a
+time with `▲`/`▼` indicators, always keeping the selected item fully visible.
+Below 24 rows the rows are one line each and scroll the same way. Group rules,
+the title, the indicators and the hint line are inert; a tap above the sheet
+closes it. The sheet never grows past the terminal: on a very short terminal
+its title and hint line give way before the rows do.
+
 The bindings below are rebindable under `keymaps: action_menu:`. Only built-in
 commands can be bound here (no inline actions, no key sequences).
 
@@ -1108,13 +1125,13 @@ keymaps:
 
 ## Compact Layout
 
-When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes. The `layout` config key overrides this (`layout: compact` always, `layout: wide` never; the default is `auto`).
+When the terminal is narrower than 80 columns (a phone terminal, a narrow tmux pane), lazyboards drops the two-pane layout for one borderless pane at a time. Height never switches the layout, and at 80 columns or wider nothing changes. The `layout` config key overrides this (`layout: compact` always, `layout: wide` never; the default is `auto`). The compact layout also swaps the Nerd Font glyphs for plain Unicode ones (the `glyphs` key, see [Glyph sets](#how-it-works)).
 
 - **Header**: one row showing only the active column, `< In Progress (3)  2/4 >` (title, card count, position). While a filter or search is active the count takes the filtered form `(2/3) ●`, as in the tab bar.
-- **List screen**: the card list at full width, with the status bar below.
+- **List screen**: the card list at full width, with the status bar below. To fit more cards on a narrow screen, a card's sub-issue (parent count, parent reference), blocked-by and blocking status parts share one line, joined by ` · ` with structure first and dependencies after, e.g. `⊞ 1/3 · ↳ #7 · ⊘ #6068 · ⊣ 2`; each part keeps its colour, the blocked-by part gives up named blockers first when the line is too narrow, and the whole line is cut with `…` rather than wrapped. A card with a single part shows just that part, and agent and PR lines stay on their own rows. On a terminal at least 24 rows tall (the height of the three-row action bar) one blank row separates consecutive cards, never above the first or after the last; shorter terminals keep the cards packed. Taps on the blank row do nothing.
 - **Detail screen**: `right` opens the selected card full screen; `left` or `esc` goes back to the list; `up`/`down` scroll the body; `tab`/`shift+tab` switch column and return to the list.
 - **Search** always shows the list, so the query and its live results stay visible; leaving search returns to where you were.
-- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on and a terminal at least 16 rows tall, one extra row holds a bar of tappable buttons, each running the same command as its key and each shown only while that command is bound: `[Menu] [Search] [Filter] [Refresh] [Help]` on the list, `[Back] [Menu] [Edit] [Open]` on the detail screen. Buttons that do not fit the width are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the row. In the [action menu](#action-menu) (any layout) a tap on a row runs it and a tap outside closes it.
+- **Touch** (needs [mouse support](#mouse-support); everything also works from the keyboard): the scroll wheel follows whichever screen is showing. Tap the left or right third of the header to switch to the previous or next column (the middle third does nothing); tap a card to open it full screen; on the detail screen the body is not tappable. With mouse support on, a bar of tappable buttons sits at the bottom, each running the same command as its key and each shown only while that command is bound: Menu, Search, Filter, Refresh and Help on the list; Back, Menu, Edit and Open on the detail screen. On a terminal at least 24 rows tall the bar is three rows high and spans the full width: the width is divided evenly among the buttons, each a filled block with its label centered, neighbouring blocks in alternating shades, and a tap anywhere in a block (all three rows) presses it. From 16 to 23 rows it is a single row of `[Menu] [Search] [Filter] [Refresh] [Help]` text buttons, and below 16 rows there is no bar. The bar takes exactly its rows from the card list, and while it is shown the status bar drops its key hints (the buttons replace them) and gives the width to the agent and PR counts and the filter, dispatch, git and system-usage segments; messages still show, hints return when there is no bar (a short terminal, `mouse: false`), in modals and search, and while a key sequence is pending. Buttons that do not fit the width (each needs its label plus two cells) are dropped from the right, and the bar is blank while a modal or search is open. Set `mouse: false` to reclaim the rows. In the [action menu](#action-menu) a tap on a row runs it and a tap outside closes it; in this layout the menu is a bottom sheet with two-line, thumb-sized rows on a terminal at least 24 rows tall.
 
 ## Using lazyboards on a phone
 
@@ -1157,7 +1174,7 @@ mouse: false
 - **Scroll wheel** in modals (PR list, milestones list, agents list, filter picker, assign picker, git menu, PR picker, help): move the row cursor up/down, clamped at the first/last item (does not wrap); the filter picker skips header rows, and the help modal scrolls its viewport instead
 - **Click** column tabs: switch columns
 - **Click** a card: select it
-- **Click** a row in the action menu (`Enter`, in every layout): run it, exactly like moving the cursor there and pressing `Enter`; a click on a rule, the title, the hints or the menu's own border does nothing, and a click outside the menu closes it. Clicks in every other modal are ignored
+- **Click** a row in the action menu (`Enter`, in every layout): run it, exactly like moving the cursor there and pressing `Enter`; a click on a rule, the title, the hints or the menu's own border does nothing, and a click outside the menu closes it (in the compact layout's bottom sheet, a click on the blank line under an item runs that item, and a click above the sheet closes it). Clicks in every other modal are ignored
 
 In the [compact layout](#compact-layout) taps work as described there (header thirds, cards and the action bar) instead of tab and card clicks.
 

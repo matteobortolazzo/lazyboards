@@ -673,7 +673,7 @@ func TestBoard_AgentBadgeFor_AppearsAsSeparateStatusLine(t *testing.T) {
 
 	// cardDisplayText's title text must NOT contain the badge -- it moved to
 	// its own status line.
-	text, indentWidth := cardDisplayText(card, []string{"Column A"}, b.workingLabel)
+	text, indentWidth := cardDisplayText(card, []string{"Column A"}, b.workingLabel, nerdGlyphs)
 	if strings.Contains(text, badge) {
 		t.Errorf("cardDisplayText() title %q should not contain the agent badge %q (badge moved to its own status line)", text, badge)
 	}

@@ -731,7 +731,7 @@ func TestCardDisplayText_SanitizesControlSequencesInTitle(t *testing.T) {
 		Title:  "\x1b[31mRED\x1b[0m raw bell \x07 end",
 	}
 
-	text, _ := cardDisplayText(card, nil, "")
+	text, _ := cardDisplayText(card, nil, "", nerdGlyphs)
 
 	if strings.ContainsRune(text, '\x1b') {
 		t.Errorf("cardDisplayText() = %q, want no ESC (0x1b) byte", text)
@@ -861,7 +861,7 @@ func TestView_CardList_BothPRAndWorkingIndicators(t *testing.T) {
 	if !strings.Contains(view, "\uf110") {
 		t.Error("View() should contain Working indicator \uf110 for card with 'Working' label")
 	}
-	wantPRLine := prStatusPrefix("unknown") + "#20"
+	wantPRLine := prStatusPrefix(nerdGlyphs, "unknown") + "#20"
 	if !strings.Contains(view, wantPRLine) {
 		t.Errorf("View() should contain PR status line %q for card's linked PR; got:\n%s", wantPRLine, view)
 	}
@@ -1319,7 +1319,7 @@ func TestViewCardList_PRStatusLine_ConflictingStyled(t *testing.T) {
 	}, 120, 40)
 
 	out := b.viewCardList(b.Columns[0], 20, 60, leftPanelStyle)
-	want := prStatusPrefix("conflicting") + "#10"
+	want := prStatusPrefix(nerdGlyphs, "conflicting") + "#10"
 	if !strings.Contains(out, want) {
 		t.Errorf("rendered card list missing conflicting PR status line %q; got:\n%s", want, out)
 	}
@@ -1352,8 +1352,8 @@ func TestViewCardList_PRStatusLine_MultiplePRs_EachShowsOwnStatus(t *testing.T) 
 	}, 120, 40)
 
 	out := b.viewCardList(b.Columns[0], 20, 60, leftPanelStyle)
-	wantDraft := prStatusPrefix("draft") + "#10"
-	wantBlocked := prStatusPrefix("blocked") + "#11"
+	wantDraft := prStatusPrefix(nerdGlyphs, "draft") + "#10"
+	wantBlocked := prStatusPrefix(nerdGlyphs, "blocked") + "#11"
 	if !strings.Contains(out, wantDraft) {
 		t.Errorf("rendered card list missing draft PR status line %q (per-PR status must not be dropped in favor of the worse one); got:\n%s", wantDraft, out)
 	}
@@ -1379,7 +1379,7 @@ func TestViewCardList_PRStatusLine_UnknownKeepsNeutralColor(t *testing.T) {
 	}, 120, 40)
 
 	out := b.viewCardList(b.Columns[0], 20, 60, leftPanelStyle)
-	want := prStatusPrefix("unknown") + "#10"
+	want := prStatusPrefix(nerdGlyphs, "unknown") + "#10"
 	if !strings.Contains(out, want) {
 		t.Errorf("rendered card list should keep the neutral prIndicatorStyle status line %q; got:\n%s", want, out)
 	}
@@ -1489,7 +1489,7 @@ func TestCardStatusLines_PROnly_ShowsNumberAndStatus(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("cardStatusLines() = %d lines, want 1 (one linked PR, no agent windows); got %v", len(lines), lines)
 	}
-	want := prStatusPrefix("mergeable") + "#11"
+	want := prStatusPrefix(nerdGlyphs, "mergeable") + "#11"
 	if !strings.Contains(lines[0], want) {
 		t.Errorf("PR status line %q missing expected content %q", lines[0], want)
 	}
@@ -1513,8 +1513,8 @@ func TestCardStatusLines_MultiplePRs_EachShowsOwnStatus_NotWorst(t *testing.T) {
 	if len(lines) != 2 {
 		t.Fatalf("cardStatusLines() = %d lines, want 2 (one per linked PR); got %v", len(lines), lines)
 	}
-	wantDraft := prStatusPrefix("draft") + "#10"
-	wantBlocked := prStatusPrefix("blocked") + "#11"
+	wantDraft := prStatusPrefix(nerdGlyphs, "draft") + "#10"
+	wantBlocked := prStatusPrefix(nerdGlyphs, "blocked") + "#11"
 	if !strings.Contains(lines[0], wantDraft) {
 		t.Errorf("first PR line %q missing draft content %q (per-PR status, not worst-of-all)", lines[0], wantDraft)
 	}
@@ -1545,7 +1545,7 @@ func TestCardStatusLines_AgentThenPR_AgentLinesBeforePRLines(t *testing.T) {
 		t.Fatalf("cardStatusLines() = %d lines, want 2 (1 agent + 1 PR); got %v", len(lines), lines)
 	}
 	wantAgent := agentBadgeStyle("running").Render(agentBadgeText("running", "claude"))
-	wantPR := prStatusPrefix("mergeable") + "#11"
+	wantPR := prStatusPrefix(nerdGlyphs, "mergeable") + "#11"
 	if !strings.Contains(lines[0], wantAgent) {
 		t.Errorf("first line %q should be the agent line %q (agent lines precede PR lines)", lines[0], wantAgent)
 	}
@@ -1893,7 +1893,7 @@ func TestCardStatusLines_SubIssueLinesPrecedeAgentAndPRLines(t *testing.T) {
 	wantParent := wantSubIssueStyle.Render(wantSubIssueParentGlyph + " 1/2")
 	wantChild := wantSubIssueStyle.Render(wantSubIssueChildGlyph + " #12")
 	wantAgent := agentBadgeStyle("running").Render(agentBadgeText("running", "claude"))
-	wantPR := prStatusPrefix("mergeable") + "#11"
+	wantPR := prStatusPrefix(nerdGlyphs, "mergeable") + "#11"
 	if !strings.Contains(lines[0], wantParent) {
 		t.Errorf("line 0 %q should be the parent line %q (sub-issue lines render first)", lines[0], wantParent)
 	}
@@ -2157,7 +2157,7 @@ func TestCardStatusLines_AgentAndPRGlyphsKeepStatusColor(t *testing.T) {
 	lines := b.cardStatusLines(card, indentWidth, 80)
 
 	coloredAgentBadge := agentBadgeStyle("running").Render(agentBadgeText("running", "claude"))
-	coloredPRGlyph := prStatusPrefix("mergeable")
+	coloredPRGlyph := prStatusPrefix(nerdGlyphs, "mergeable")
 	if coloredAgentBadge == mutedRowStyle.Render(agentBadgeText("running", "claude")) {
 		t.Fatal("test setup: the running-agent badge and its muted rendering must differ (color profile not forced?)")
 	}
@@ -2225,12 +2225,12 @@ func TestViewCardList_NonFocusedCard_MutesTitleKeepsGlyphColors(t *testing.T) {
 	out := b.viewCardList(b.Columns[0], 40, 60, leftPanelStyle)
 
 	// Focused card: bold-white title, colored glyphs (unchanged behavior).
-	focusedText, _ := cardDisplayText(Card{Number: focusedCard.Number, Title: focusedCard.Title}, []string{"Column A"}, b.workingLabel)
+	focusedText, _ := cardDisplayText(Card{Number: focusedCard.Number, Title: focusedCard.Title}, []string{"Column A"}, b.workingLabel, nerdGlyphs)
 	wantFocusedTitle := selectedRowStyle(focusedText, true)
 	if !strings.Contains(out, wantFocusedTitle) {
 		t.Errorf("focused card title missing bold-white rendering %q; got:\n%s", wantFocusedTitle, out)
 	}
-	focusedPRGlyph := prStatusPrefix("mergeable")
+	focusedPRGlyph := prStatusPrefix(nerdGlyphs, "mergeable")
 	focusedAgentBadge := agentBadgeStyle("running").Render(agentBadgeText("running", "claude"))
 	if !strings.Contains(out, focusedPRGlyph) {
 		t.Errorf("focused card missing its colored PR glyph %q; got:\n%s", focusedPRGlyph, out)
@@ -2246,7 +2246,7 @@ func TestViewCardList_NonFocusedCard_MutesTitleKeepsGlyphColors(t *testing.T) {
 		Number: unfocusedCard.Number,
 		Title:  unfocusedCard.Title,
 		Labels: []Label{{Name: unfocusedLabel.Name}},
-	}, []string{"Column A"}, b.workingLabel)
+	}, []string{"Column A"}, b.workingLabel, nerdGlyphs)
 	unfocusedText = strings.Replace(unfocusedText, fmt.Sprintf("#%d ", unfocusedCard.Number), cardNumberStyle.Render(fmt.Sprintf("#%d ", unfocusedCard.Number)), 1)
 	unfocusedText = strings.Replace(unfocusedText, "●", wantDot, 1)
 	wantUnfocusedTitle := selectedRowStyle(unfocusedText, false)
@@ -2257,7 +2257,7 @@ func TestViewCardList_NonFocusedCard_MutesTitleKeepsGlyphColors(t *testing.T) {
 	// Non-focused card: PR glyph and agent badge keep their status colors --
 	// these statuses are unique to this card, so a muted rendering of its
 	// status lines cannot satisfy them.
-	unfocusedPRGlyph := prStatusPrefix("conflicting")
+	unfocusedPRGlyph := prStatusPrefix(nerdGlyphs, "conflicting")
 	unfocusedAgentBadge := agentBadgeStyle("need-input").Render(agentBadgeText("need-input", "claude"))
 	if !strings.Contains(out, unfocusedPRGlyph) {
 		t.Errorf("non-focused card's PR glyph lost its status color; want %q present; got:\n%s", unfocusedPRGlyph, out)

@@ -446,7 +446,7 @@ func (b Board) buildHelpContent() string {
 	sb.WriteString("\nStatus Bar\n")
 	fmt.Fprintf(&sb, "  %-12s %s\n", "▶N", "Agents running")
 	fmt.Fprintf(&sb, "  %-12s %s\n", "!N", "Agents awaiting input")
-	fmt.Fprintf(&sb, "  %-12s %s\n", linkedPRGlyph+"N", "Open PRs in the repository")
+	fmt.Fprintf(&sb, "  %-12s %s\n", b.glyphs().linkedPR+"N", "Open PRs in the repository")
 
 	// Usage.
 	sb.WriteString("\nUsage\n")

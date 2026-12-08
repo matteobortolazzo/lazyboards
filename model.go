@@ -26,11 +26,6 @@ import (
 )
 
 // Package-level styles.
-// linkedPRGlyph is the Nerd Font glyph marking a linked pull request. It is
-// rendered per-card (see cardDisplayText) and, prefixed to the aggregate count,
-// in the status-bar PR indicator (see StatusBar.View).
-const linkedPRGlyph = "\ue728"
-
 var (
 	activeBorderTitleStyle   = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
 	inactiveBorderTitleStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
@@ -74,6 +69,14 @@ var (
 	progressCompleteStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("114"))
 	hintKeyStyle          = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
 	hintDescStyle         = lipgloss.NewStyle().Foreground(lipgloss.Color("240"))
+	// barButtonStyles are the two shades the tall action bar alternates between,
+	// so neighbouring full-width blocks read as separate buttons without a gap
+	// cell. Each sets both its background and foreground, so the block is
+	// legible whatever theme the terminal uses.
+	barButtonStyles = [2]lipgloss.Style{
+		lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Background(lipgloss.Color("238")),
+		lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15")).Background(lipgloss.Color("242")),
+	}
 	// Git status segment styles (status bar), lazygit-style but muted to match
 	// the rest of the palette: additions green, deletions red, push/pull
 	// (ahead/behind) share one gentle orange since they're both just "sync"
@@ -994,6 +997,7 @@ type Board struct {
 	workingLabel                string
 	mouseEnabled                bool
 	layoutPref                  layoutPref
+	glyphPref                   glyphPref
 	labelConfirm                labelConfirmState
 	closeConfirm                closeConfirmState
 	trustConfirm                trustConfirmState
@@ -1435,25 +1439,37 @@ type compactLayout struct {
 	bodyY   int // first row of the card list or card detail, always 1
 	bodyH   int // body rows, at least 1
 	statusY int // status bar row
-	barY    int // action bar row, -1 while the bar is hidden
+	barY    int // first action bar row, -1 while the bar is hidden
+	barH    int // action bar rows: 0 (hidden), 1 or compactTallBarRows
 }
 
-// compactBarMinHeight is the shortest terminal that still shows the compact
-// action bar; below it the row goes back to the body.
-const compactBarMinHeight = 16
+// The action bar's height ladder, defined here and nowhere else: below
+// compactBarMinHeight the bar is hidden and its rows go back to the body; from
+// there up to compactTallBarMinHeight it is one row of [Label] buttons; from
+// compactTallBarMinHeight up it is compactTallBarRows rows of full-width blocks
+// a thumb can hit.
+const (
+	compactBarMinHeight     = 16
+	compactTallBarMinHeight = 24
+	compactTallBarRows      = 3
+)
 
 // compactRows computes the compact row map: header, body, status bar, the
 // tappable action bar (only with mouse input on and room for it), and a blank
 // bottom guard row (the same guard the two-pane layout keeps).
 func (b Board) compactRows() compactLayout {
 	rows := compactLayout{headerY: 0, bodyY: 1, barY: -1}
-	reserved := 3
-	if b.mouseEnabled && b.Height >= compactBarMinHeight {
-		reserved = 4
+	if b.mouseEnabled {
+		switch {
+		case b.Height >= compactTallBarMinHeight:
+			rows.barH = compactTallBarRows
+		case b.Height >= compactBarMinHeight:
+			rows.barH = 1
+		}
 	}
-	rows.bodyH = max(1, b.Height-reserved)
+	rows.bodyH = max(1, b.Height-3-rows.barH)
 	rows.statusY = rows.bodyY + rows.bodyH
-	if reserved == 4 {
+	if rows.barH > 0 {
 		rows.barY = rows.statusY + 1
 	}
 	return rows

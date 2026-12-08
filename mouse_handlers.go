@@ -124,6 +124,9 @@ func (b Board) handlePRPickerWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // the scroll indicators, the hints or the box's own border and padding does
 // nothing; a tap outside the box closes the menu like the close command.
 func (b Board) handleActionMenuClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if b.compact() {
+		return b.handleActionMenuSheetClick(msg)
+	}
 	content, width := b.actionMenuContent()
 	box := b.modalBox(content, width)
 	x0, y0 := b.modalOrigin(box)
@@ -139,6 +142,25 @@ func (b Board) handleActionMenuClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	contentLine := msg.Y - y0 - modalContentInsetY
 	item := layout.start + contentLine - layout.firstRowLine
 	if contentLine < layout.firstRowLine || item >= layout.end || b.actionMenu.items[item].label == "" {
+		return b, nil
+	}
+	b.actionMenu.cursor = item
+	return b.runActionMenuCommand(keymap.CommandActionMenuRun)
+}
+
+// handleActionMenuSheetClick is handleActionMenuClick for the compact layout's
+// bottom sheet. It resolves the tap through actionMenuSheet, the same lines the
+// renderer drew: a tap on an item line, or on the blank spacer after it in the
+// spaced form, runs that item like Enter; a tap above the sheet closes the menu;
+// the rule, title, separators, scroll indicators, blank lines and hints do
+// nothing.
+func (b Board) handleActionMenuSheetClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	sheet := b.actionMenuSheet()
+	if msg.Y < sheet.top {
+		return b.runActionMenuCommand(keymap.CommandActionMenuClose)
+	}
+	item := sheet.itemAt(msg.Y)
+	if item < 0 {
 		return b, nil
 	}
 	b.actionMenu.cursor = item
@@ -258,10 +280,10 @@ func (b Board) handleCompactClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		b.cancelPendingInput()
 		return b.dispatchBinding(mode, keymap.Binding{Kind: keymap.BindingCommand, Command: id}, false)
-	case msg.Y == rows.barY:
+	case rows.barY >= 0 && msg.Y >= rows.barY && msg.Y < rows.barY+rows.barH:
 		_, zones := b.compactActionBar(b.Width)
 		for _, z := range zones {
-			if inZone(z.tabZone, msg.X) {
+			if inZone(z.tabZone, msg.X) && msg.Y >= rows.barY+z.row && msg.Y < rows.barY+z.row+z.height {
 				b.cancelPendingInput()
 				return b.dispatchBinding(mode, z.binding, false)
 			}
@@ -317,9 +339,11 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 
 	// Account for scroll offset and up-arrow indicator.
 	panelHeight, leftContentWidth, _ := b.layoutDimensions()
+	available := panelHeight
 	currentY := startY
 	if col.ScrollOffset > 0 {
 		currentY++ // up-arrow indicator takes 1 row
+		available--
 	}
 
 	columnNames := make([]string, len(b.Columns))
@@ -327,17 +351,16 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 		columnNames[i] = c.Title
 	}
 
-	// Iterate through visible cards to find which card was clicked.
-	for i := col.ScrollOffset; i < len(cards); i++ {
-		lines := b.cardLineCount(cards[i], leftContentWidth, columnNames)
-		limit := startY + panelHeight
-		if i+1 < len(cards) {
-			limit-- // down-arrow indicator takes 1 row
+	// Walk the cards viewCardList draws in full (visibleCardEnd is the shared
+	// arithmetic, including the down indicator's row). The blank rows between
+	// cards belong to no card, so a tap on one finds none.
+	heights := b.cardHeights(cards, leftContentWidth, columnNames)
+	end := b.visibleCardEnd(heights, col.ScrollOffset, available)
+	for i := col.ScrollOffset; i < end; i++ {
+		if i > col.ScrollOffset {
+			currentY += b.cardGap()
 		}
-		if currentY+lines > limit {
-			break
-		}
-		if msg.Y >= currentY && msg.Y < currentY+lines {
+		if msg.Y >= currentY && msg.Y < currentY+heights[i] {
 			col.Cursor = i
 			b.onCursorMoved()
 			if open {
@@ -345,7 +368,7 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 			}
 			return b, nil
 		}
-		currentY += lines
+		currentY += heights[i]
 	}
 
 	return b, nil

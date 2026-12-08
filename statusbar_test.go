@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/matteobortolazzo/lazyboards/internal/cenciwatch"
 	gitdetect "github.com/matteobortolazzo/lazyboards/internal/git"
 	"github.com/matteobortolazzo/lazyboards/internal/sysstat"
@@ -2446,5 +2447,99 @@ func TestStatusBar_SysUsage_TooWideIsOmittedNeverCut(t *testing.T) {
 	view = sb.View(exactFit, running)
 	if !strings.HasSuffix(view, sysTestSegment) {
 		t.Errorf("View(%d) = %q, want the whole segment once it fits", exactFit, view)
+	}
+}
+
+// --- StatusBar: hidden hints (compact layout with the action bar) ---
+
+// hiddenHintsTailCombos builds a bar for every subset of the four tail
+// segments, so the ladder is exercised in every combination.
+func hiddenHintsTailCombos(hints []Hint, hide bool) []StatusBar {
+	var bars []StatusBar
+	for mask := 0; mask < 16; mask++ {
+		sb := NewStatusBar(hints)
+		sb.hideHints = hide
+		if mask&1 != 0 {
+			sb.SetFilterStatus("⚑ bug +1", "⚑ 2")
+		}
+		if mask&2 != 0 {
+			sb.SetDispatchStatus("⟳ dispatch")
+		}
+		if mask&4 != 0 {
+			sb.SetGitStatus("main +2~1 ↑3↓0")
+		}
+		if mask&8 != 0 {
+			sb.SetSysUsage(sysTestUsage())
+		}
+		bars = append(bars, sb)
+	}
+	return bars
+}
+
+// TestStatusBar_HideHints_TailLadderMatchesABarWithoutHints pins that hiding the
+// hints only gives the tail segments more room: at every width and for every
+// combination of segments the output is exactly what a bar that never had hints
+// renders, so the tier order is untouched.
+func TestStatusBar_HideHints_TailLadderMatchesABarWithoutHints(t *testing.T) {
+	hints := []Hint{{Key: "enter", Desc: "Menu"}, {Key: "j/k", Desc: "Navigate"}, {Key: "q", Desc: "Quit"}}
+	hidden := hiddenHintsTailCombos(hints, true)
+	bare := hiddenHintsTailCombos(nil, false)
+	for i := range hidden {
+		for width := 0; width <= 100; width++ {
+			if got, want := hidden[i].View(width), bare[i].View(width); got != want {
+				t.Fatalf("segments %04b width %d: hidden hints render %q, a bar without hints renders %q", i, width, got, want)
+			}
+		}
+	}
+}
+
+func TestStatusBar_HideHints_NeverRendersTheHints(t *testing.T) {
+	hints := []Hint{{Key: "enter", Desc: "Menu"}, {Key: "q", Desc: "Quit"}}
+	for i, sb := range hiddenHintsTailCombos(hints, true) {
+		for width := 0; width <= 100; width++ {
+			view := sb.View(width, 2, 1, 3)
+			if strings.Contains(view, "Menu") || strings.Contains(view, "Quit") || strings.Contains(view, "...") {
+				t.Fatalf("segments %04b width %d: %q shows hints", i, width, view)
+			}
+		}
+	}
+}
+
+// TestStatusBar_HideHints_PrefixHasNoDanglingSeparator: the agent/PR prefix is
+// followed by " | " only to introduce the hints, so with none it stands alone.
+func TestStatusBar_HideHints_PrefixHasNoDanglingSeparator(t *testing.T) {
+	sb := NewStatusBar([]Hint{{Key: "q", Desc: "Quit"}})
+	sb.hideHints = true
+	view := ansi.Strip(sb.View(60, 2, 1, 3))
+	if !strings.Contains(view, "▶2") {
+		t.Fatalf("View() = %q, want the agent prefix kept", view)
+	}
+	if strings.Contains(view, "|") {
+		t.Errorf("View() = %q, want no separator after the prefix", view)
+	}
+
+	sb.SetGitStatus("main +2~1 ↑3↓0")
+	view = ansi.Strip(sb.View(60, 2, 1, 3))
+	if strings.Contains(view, "|") || !strings.HasSuffix(view, "main +2~1 ↑3↓0") || !strings.Contains(view, "▶2") {
+		t.Errorf("View() = %q, want the prefix, then the git segment right-aligned, no separator", view)
+	}
+}
+
+func TestStatusBar_HideHints_MessagesRenderAsToday(t *testing.T) {
+	hints := []Hint{{Key: "q", Desc: "Quit"}}
+	shown := NewStatusBar(hints)
+	hidden := NewStatusBar(hints)
+	hidden.hideHints = true
+	for _, sb := range []*StatusBar{&shown, &hidden} {
+		sb.SetStickyMessage("Update available", StatusInfo)
+	}
+	if got, want := hidden.View(60, 2, 1), shown.View(60, 2, 1); got != want {
+		t.Errorf("sticky message: %q, want the unchanged %q", got, want)
+	}
+	for _, sb := range []*StatusBar{&shown, &hidden} {
+		sb.SetTimedMessage("Board refreshed", StatusSuccess, time.Minute)
+	}
+	if got, want := hidden.View(60, 2, 1), shown.View(60, 2, 1); got != want {
+		t.Errorf("timed message: %q, want the unchanged %q", got, want)
 	}
 }

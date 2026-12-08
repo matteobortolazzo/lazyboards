@@ -62,8 +62,9 @@ func newTouchBoard(t *testing.T, cards []provider.Card, w, h int, mouse bool) Bo
 type cardRowSpan struct{ number, first, last int }
 
 // renderedCardRows reads the card rows off the rendered body: a card starts on
-// the row carrying its "#N " prefix and runs to the row before the next card's
-// start; the last card runs to the last non-blank body row.
+// the row carrying its "#N " prefix and runs to its last non-blank row before
+// the next card's start (the blank separator rows of a tall terminal belong to
+// no card); the last card runs to the last non-blank body row.
 func renderedCardRows(b Board) []cardRowSpan {
 	lines := viewLines(b)
 	rows := b.compactRows()
@@ -84,6 +85,12 @@ func renderedCardRows(b Board) []cardRowSpan {
 	}
 	if len(spans) > 0 {
 		spans[len(spans)-1].last = lastContent
+	}
+	// The blank separator rows between cards (tall terminals) belong to no card.
+	for i := range spans {
+		for spans[i].last > spans[i].first && strings.TrimSpace(lines[spans[i].last]) == "" {
+			spans[i].last--
+		}
 	}
 	return spans
 }
@@ -166,7 +173,7 @@ func TestCompactTouch_InertRowsChangeNothing(t *testing.T) {
 	if below >= rows.bodyY+rows.bodyH {
 		t.Fatalf("no empty body row below the last card")
 	}
-	for _, y := range []int{below, rows.bodyY + rows.bodyH - 1, rows.statusY, rows.barY + 1, b.Height - 1} {
+	for _, y := range []int{below, rows.bodyY + rows.bodyH - 1, rows.statusY, b.Height - 1} {
 		if after := sendKey(t, b, tapMsg(5, y)); tapState(after) != tapState(b) {
 			t.Errorf("tap on row %d changed %s -> %s", y, tapState(b), tapState(after))
 		}
@@ -291,7 +298,7 @@ func pressedKeyFor(t *testing.T, b Board, id keymap.CommandID) tea.KeyMsg {
 func TestCompactTouch_EveryBarButtonDispatchesLikeItsKey(t *testing.T) {
 	for _, screen := range []string{"list", "detail"} {
 		t.Run(screen, func(t *testing.T) {
-			b := newTouchBoard(t, wrappingCards(3), 44, 24, true)
+			b := newTouchBoard(t, wrappingCards(3), 44, shortBarHeight, true)
 			specs := compactListBarSpecs
 			if screen == "detail" {
 				b = sendKey(t, b, arrowMsg(tea.KeyRight))
@@ -331,7 +338,7 @@ func TestCompactTouch_EveryBarButtonDispatchesLikeItsKey(t *testing.T) {
 func TestCompactTouch_UnboundCommandRemovesItsButtonAndShiftsZones(t *testing.T) {
 	b := newKeymapConfigLoadedTestBoard(t, "keymaps:\n  normal:\n    f: ~\n")
 	b.mouseEnabled = true
-	b = sendKey(t, b, tea.WindowSizeMsg{Width: 44, Height: 24})
+	b = sendKey(t, b, tea.WindowSizeMsg{Width: 44, Height: shortBarHeight})
 	_, zones := b.compactActionBar(b.Width)
 	var descs []string
 	for _, z := range zones {
@@ -356,7 +363,7 @@ func TestCompactTouch_UnboundCommandRemovesItsButtonAndShiftsZones(t *testing.T)
 }
 
 func TestCompactTouch_NarrowBarDropsWholeButtonsFromTheRight(t *testing.T) {
-	b := newTouchBoard(t, wrappingCards(3), 30, 24, true)
+	b := newTouchBoard(t, wrappingCards(3), 30, shortBarHeight, true)
 	line, zones := b.compactActionBar(b.Width)
 	if len(zones) == 0 || len(zones) >= len(compactListBarSpecs) {
 		t.Fatalf("%d buttons at width 30, want some but not all of %d", len(zones), len(compactListBarSpecs))
@@ -379,10 +386,10 @@ func TestCompactTouch_BarVisibility(t *testing.T) {
 		mouse bool
 		want  bool
 	}{
-		{"compact with mouse", 44, 24, true, true},
+		{"compact with mouse", 44, shortBarHeight, true, true},
 		{"minimum height", 44, compactBarMinHeight, true, true},
 		{"one row too short", 44, compactBarMinHeight - 1, true, false},
-		{"mouse disabled", 44, 24, false, false},
+		{"mouse disabled", 44, shortBarHeight, false, false},
 		{"wide layout", 100, 30, true, false},
 	}
 	for _, tc := range cases {
@@ -399,8 +406,8 @@ func TestCompactTouch_BarVisibility(t *testing.T) {
 }
 
 func TestCompactTouch_BarCostsExactlyOneBodyRowAndKeepsCursorVisible(t *testing.T) {
-	without := newTouchBoard(t, wrappingCards(30), 44, 24, false)
-	with := newTouchBoard(t, wrappingCards(30), 44, 24, true)
+	without := newTouchBoard(t, wrappingCards(30), 44, shortBarHeight, false)
+	with := newTouchBoard(t, wrappingCards(30), 44, shortBarHeight, true)
 	if with.compactRows().bodyH != without.compactRows().bodyH-1 {
 		t.Errorf("bodyH with bar = %d, without = %d, want exactly one row less", with.compactRows().bodyH, without.compactRows().bodyH)
 	}
@@ -416,7 +423,7 @@ func TestCompactTouch_BarCostsExactlyOneBodyRowAndKeepsCursorVisible(t *testing.
 }
 
 func TestCompactTouch_BarIsBlankOutsideNormalMode(t *testing.T) {
-	b := newTouchBoard(t, wrappingCards(3), 44, 24, true)
+	b := newTouchBoard(t, wrappingCards(3), 44, shortBarHeight, true)
 	b = sendKey(t, b, keyMsg("/"))
 	if _, zones := b.compactActionBar(b.Width); len(zones) != 0 {
 		t.Errorf("search mode still exposes %d tap zones", len(zones))

@@ -243,6 +243,21 @@ func layoutPrefFor(cfg config.Config) layoutPref {
 	return layoutAuto
 }
 
+// glyphPrefFor is the single decision function mapping the loaded config's
+// glyphs: value to the board's glyph set preference. Load already rejects
+// anything but auto/nerd/plain, so an unrecognized value can only come from a
+// directly built Config and fails safe to the layout-driven set. main()
+// assigns it to the main board only, like layoutPrefFor.
+func glyphPrefFor(cfg config.Config) glyphPref {
+	switch cfg.GlyphsValue() {
+	case config.GlyphsNerd:
+		return glyphNerd
+	case config.GlyphsPlain:
+		return glyphPlain
+	}
+	return glyphAuto
+}
+
 func main() {
 	if versionRequested(os.Args) {
 		fmt.Printf("lazyboards %s\n", appVersion())
@@ -482,6 +497,8 @@ func main() {
 
 	// Layout preference: auto (width-driven), or a forced compact/wide layout.
 	board.layoutPref = layoutPrefFor(cfg)
+	// Glyph set preference: auto (plain in the compact layout), or a forced set.
+	board.glyphPref = glyphPrefFor(cfg)
 
 	// Let a repo saved in the config modal retarget the board in place,
 	// instead of writing the file and refreshing the previous repository.
