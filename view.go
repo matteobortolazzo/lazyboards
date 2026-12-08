@@ -483,37 +483,59 @@ var compactDetailBarSpecs = []hintSpec{
 	{desc: "Open", commands: []keymap.CommandID{keymap.CommandCardOpenTicket}},
 }
 
-// barZone is one tappable action-bar button: its cells (brackets included) and
-// the binding a tap dispatches.
+// barZone is one tappable action-bar button: its cells (brackets included in the
+// one-row form, the whole block in the tall form), the rows of the bar it covers
+// and the binding a tap dispatches.
 type barZone struct {
 	tabZone
+	binding     keymap.Binding
+	row, height int // first bar row of the block and how many rows it spans
+}
+
+// barButton is a bar button that exists: its fixed label and the binding a tap
+// runs.
+type barButton struct {
+	desc    string
 	binding keymap.Binding
 }
 
-// compactActionBar renders the compact layout's tappable button row and returns
+// compactActionBar renders the compact layout's tappable button rows and returns
 // the zones it drew, so hit-testing and rendering share one source. A button
 // exists only when its command is bound (detail table first, then the normal
 // table, on the detail screen), so a tap can never be a no-op; buttons that do
-// not fit are dropped whole from the right. Outside normal mode taps are
-// ignored, so the row stays reserved but blank rather than advertise buttons
-// that do nothing.
+// not fit are dropped whole from the right. The row map decides the form
+// (compactRows): one row of [Label] buttons, or compactTallBarRows rows of
+// full-width blocks. Outside normal mode taps are ignored, so the rows stay
+// reserved but blank rather than advertise buttons that do nothing.
 func (b Board) compactActionBar(width int) (string, []barZone) {
-	if b.compactRows().barY < 0 || b.mode != normalMode {
+	rows := b.compactRows()
+	if rows.barY < 0 || b.mode != normalMode {
 		return "", nil
 	}
 	specs := compactListBarSpecs
 	if b.compactShowsDetail() {
 		specs = compactDetailBarSpecs
 	}
+	var buttons []barButton
+	for _, spec := range specs {
+		if binding, ok := b.barBinding(spec.commands[0]); ok {
+			buttons = append(buttons, barButton{desc: spec.desc, binding: binding})
+		}
+	}
+	if rows.barH == 1 {
+		return oneRowBar(buttons, width)
+	}
+	return tallBar(buttons, width, rows.barH)
+}
+
+// oneRowBar lays the buttons out left to right as [Label] with one space
+// between them, dropping those that do not fit.
+func oneRowBar(buttons []barButton, width int) (string, []barZone) {
 	var sb strings.Builder
 	var zones []barZone
 	x := 0
-	for _, spec := range specs {
-		binding, ok := b.barBinding(spec.commands[0])
-		if !ok {
-			continue
-		}
-		label := "[" + spec.desc + "]"
+	for _, btn := range buttons {
+		label := "[" + btn.desc + "]"
 		gap := 0
 		if x > 0 {
 			gap = 1
@@ -523,10 +545,76 @@ func (b Board) compactActionBar(width int) (string, []barZone) {
 			break
 		}
 		sb.WriteString(strings.Repeat(" ", gap) + hintKeyStyle.Render(label))
-		zones = append(zones, barZone{tabZone: tabZone{label: label, start: x + gap, width: w}, binding: binding})
+		zones = append(zones, barZone{tabZone: tabZone{label: label, start: x + gap, width: w}, binding: btn.binding, row: 0, height: 1})
 		x += gap + w
 	}
 	return sb.String(), zones
+}
+
+// tallBarWidths divides width among the buttons: every button is at least its
+// label plus 2 cells of padding, and the widths differ by at most one cell
+// unless a long label needs more. A leftover cell goes to a button that needs it
+// first, then to the earliest buttons. It keeps the longest prefix of buttons
+// that can all fit and returns nil when not even the first one does.
+func tallBarWidths(buttons []barButton, width int) []int {
+	for n := len(buttons); n >= 1; n-- {
+		base, spare := width/n, width%n
+		widths := make([]int, n)
+		fits := true
+		for i, btn := range buttons[:n] {
+			widths[i] = base
+			if need := lipgloss.Width(btn.desc) + 2 - base; need > 0 {
+				if need > spare {
+					fits = false
+					break
+				}
+				widths[i] += need
+				spare -= need
+			}
+		}
+		if !fits {
+			continue
+		}
+		for i := 0; spare > 0 && i < n; i, spare = i+1, spare-1 {
+			widths[i]++
+		}
+		return widths
+	}
+	return nil
+}
+
+// tallBar renders the buttons as full-width blocks h rows high, each label
+// centered on the middle row, alternating between the two barButtonStyles so
+// neighbours are visibly separate. Every cell of the bar belongs to a block, so
+// the zones tile the width.
+func tallBar(buttons []barButton, width, h int) (string, []barZone) {
+	widths := tallBarWidths(buttons, width)
+	if widths == nil {
+		return "", nil
+	}
+	lines := make([]strings.Builder, h)
+	zones := make([]barZone, 0, len(widths))
+	x := 0
+	for i, w := range widths {
+		btn := buttons[i]
+		style := barButtonStyles[i%len(barButtonStyles)]
+		left := (w - lipgloss.Width(btn.desc)) / 2
+		middle := strings.Repeat(" ", left) + btn.desc + strings.Repeat(" ", w-left-lipgloss.Width(btn.desc))
+		for r := range lines {
+			cell := strings.Repeat(" ", w)
+			if r == h/2 {
+				cell = middle
+			}
+			lines[r].WriteString(style.Render(cell))
+		}
+		zones = append(zones, barZone{tabZone: tabZone{label: btn.desc, start: x, width: w}, binding: btn.binding, row: 0, height: h})
+		x += w
+	}
+	out := make([]string, h)
+	for r := range lines {
+		out[r] = lines[r].String()
+	}
+	return strings.Join(out, "\n"), zones
 }
 
 // barBinding finds the binding of command id in the active (column-overlaid)
@@ -564,6 +652,8 @@ func (b Board) viewCompact(col Column, helpBar string) string {
 	parts := []string{header, body, helpBar}
 	if rows.barY >= 0 {
 		bar, _ := b.compactActionBar(b.Width)
+		// A blank bar (outside normal mode) still holds its rows.
+		bar += strings.Repeat("\n", max(0, rows.barH-1-strings.Count(bar, "\n")))
 		parts = append(parts, bar)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, parts...)

@@ -258,10 +258,10 @@ func (b Board) handleCompactClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		b.cancelPendingInput()
 		return b.dispatchBinding(mode, keymap.Binding{Kind: keymap.BindingCommand, Command: id}, false)
-	case msg.Y == rows.barY:
+	case rows.barY >= 0 && msg.Y >= rows.barY && msg.Y < rows.barY+rows.barH:
 		_, zones := b.compactActionBar(b.Width)
 		for _, z := range zones {
-			if inZone(z.tabZone, msg.X) {
+			if inZone(z.tabZone, msg.X) && msg.Y >= rows.barY+z.row && msg.Y < rows.barY+z.row+z.height {
 				b.cancelPendingInput()
 				return b.dispatchBinding(mode, z.binding, false)
 			}
