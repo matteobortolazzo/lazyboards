@@ -1183,38 +1183,39 @@ func (b Board) subIssueChildPart(card Card) string {
 // metaSeparator joins the parts of the compact layout's merged metadata line.
 const metaSeparator = " · "
 
-// cardMetaLine is the compact layout's single metadata line: the blocked-by,
-// blocking, sub-issue parent and sub-issue child parts, in the order the
-// two-pane layout stacks them, joined by metaSeparator and indented under the
-// title like every status line. Each part keeps its own style. The fixed-size
-// parts are measured first and the blocked-by part is fitted (blockedByText's
-// descending-fit loop) to the width that remains, never below its bounded
-// "<glyph> +N" form; the whole line is then truncated to contentWidth, so it
-// cannot wrap whatever the blocker names or counts are. ok is false when the
-// card has no part (it costs no row); a card with a single part gets exactly
-// that part.
+// cardMetaLine is the compact layout's single metadata line: the sub-issue
+// parent count, the sub-issue parent reference, then the blocked-by and
+// blocking parts (structure first, then dependencies), joined by metaSeparator
+// and indented under the title like every status line. Each part keeps its own
+// style. The fixed-size parts are measured first and the blocked-by part is
+// fitted (blockedByText's descending-fit loop) to the width that remains, never
+// below its bounded "<glyph> +N" form; the whole line is then truncated to
+// contentWidth, so it cannot wrap whatever the blocker names or counts are.
+// ok is false when the card has no part (it costs no row); a card with a
+// single part gets exactly that part.
 func (b Board) cardMetaLine(card Card, indentWidth, contentWidth int) (line string, ok bool) {
-	var rest []string
-	if card.BlockingCount > 0 {
-		rest = append(rest, subIssueStyle.Render(fmt.Sprintf("%s %d", b.glyphs().blocking, card.BlockingCount)))
-	}
+	var before, after []string
 	if part := b.subIssueParentPart(card); part != "" {
-		rest = append(rest, part)
+		before = append(before, part)
 	}
 	if part := b.subIssueChildPart(card); part != "" {
-		rest = append(rest, part)
+		before = append(before, part)
+	}
+	if card.BlockingCount > 0 {
+		after = append(after, subIssueStyle.Render(fmt.Sprintf("%s %d", b.glyphs().blocking, card.BlockingCount)))
 	}
 
-	var parts []string
+	parts := before
 	if card.BlockedByCount > 0 {
-		budget := contentWidth - indentWidth - lipgloss.Width(strings.Join(rest, metaSeparator))
-		if len(rest) > 0 {
-			budget -= lipgloss.Width(metaSeparator)
+		// Every other part costs its own width and one separator next to it.
+		budget := contentWidth - indentWidth
+		for _, p := range append(append([]string{}, before...), after...) {
+			budget -= lipgloss.Width(p) + lipgloss.Width(metaSeparator)
 		}
 		floor := lipgloss.Width(b.composeBlockedLine(nil, card.BlockedByCount))
 		parts = append(parts, prBlockedStyle.Render(b.blockedByText(card, max(budget, floor))))
 	}
-	parts = append(parts, rest...)
+	parts = append(parts, after...)
 	if len(parts) == 0 {
 		return "", false
 	}

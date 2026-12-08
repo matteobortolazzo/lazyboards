@@ -27,7 +27,7 @@ func metaCards(n int) []provider.Card {
 			Number: i + 1,
 			Title:  fmt.Sprintf("Card %d has a deliberately long title that wraps across several rows of a phone", i+1),
 		}
-		switch i % 4 {
+		switch i % 5 {
 		case 1:
 			c.SubIssueCount, c.SubIssueCompleted = 3, 1
 		case 2:
@@ -37,6 +37,11 @@ func metaCards(n int) []provider.Card {
 			c.BlockedByCount, c.Blockers = 2, []provider.Blocker{openBlocker(11), openBlocker(12)}
 			c.BlockingCount = 2
 			c.SubIssueCount, c.SubIssueCompleted = 4, 2
+		case 4:
+			c.SubIssueCount, c.SubIssueCompleted = 3, 1
+			c.ParentNumber = 7
+			c.BlockedByCount, c.Blockers = 1, []provider.Blocker{openBlocker(6068)}
+			c.BlockingCount = 2
 		}
 		cards[i] = c
 	}
@@ -57,7 +62,7 @@ func cardRowsOf(t *testing.T, b Board, n int) []string {
 	return nil
 }
 
-func TestCompactCards_StatusPartsMergeOntoOneLineInTheirTodayOrder(t *testing.T) {
+func TestCompactCards_StatusPartsMergeOntoOneLineStructureFirstThenDependencies(t *testing.T) {
 	b := newTouchBoard(t, metaCards(8), 44, 40, true)
 	g := b.glyphs()
 	cases := []struct {
@@ -65,8 +70,9 @@ func TestCompactCards_StatusPartsMergeOntoOneLineInTheirTodayOrder(t *testing.T)
 		want string
 	}{
 		{2, fmt.Sprintf("%s 1/3", g.subIssueParent)}, // one part: the part itself
-		{3, fmt.Sprintf("%s #6068%s%s #7", g.blockedBy, wantMetaSeparator, g.subIssueChild)},
-		{4, fmt.Sprintf("%s #11 #12%s%s 2%s%s 2/4", g.blockedBy, wantMetaSeparator, g.blocking, wantMetaSeparator, g.subIssueParent)},
+		{3, fmt.Sprintf("%s #7%s%s #6068", g.subIssueChild, wantMetaSeparator, g.blockedBy)},
+		{4, fmt.Sprintf("%s 2/4%s%s #11 #12%s%s 2", g.subIssueParent, wantMetaSeparator, g.blockedBy, wantMetaSeparator, g.blocking)},
+		{5, fmt.Sprintf("%s 1/3%s%s #7%s%s #6068%s%s 2", g.subIssueParent, wantMetaSeparator, g.subIssueChild, wantMetaSeparator, g.blockedBy, wantMetaSeparator, g.blocking)},
 	}
 	for _, tc := range cases {
 		rows := cardRowsOf(t, b, tc.card)
