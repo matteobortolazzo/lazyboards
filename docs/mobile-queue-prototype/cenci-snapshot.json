@@ -1,0 +1,50 @@
+{
+  "timestamp": "2026-12-08T09:00:00Z",
+  "windows": [
+    {
+      "session": "queue-study-a",
+      "window_index": "1",
+      "window_name": "42-refine",
+      "task_name": "Refine export dialog (first repository)",
+      "status": "running",
+      "agent": "claude",
+      "manually_named": true
+    },
+    {
+      "session": "queue-study-b",
+      "window_index": "1",
+      "window_name": "42-refine",
+      "task_name": "Refine retry policy (second repository)",
+      "status": "idle",
+      "agent": "claude",
+      "manually_named": true
+    },
+    {
+      "session": "queue-study-a",
+      "window_index": "2",
+      "window_name": "57-refine",
+      "task_name": "Refine offline sync wording",
+      "status": "need-input",
+      "agent": "claude",
+      "manually_named": true
+    }
+  ],
+  "summary": {
+    "total": 3,
+    "idle": 1,
+    "running": 1,
+    "done": 0,
+    "stopped": 0,
+    "need_input": 1,
+    "failed": 0
+  },
+  "dispatch": {
+    "enabled": true,
+    "daemon_running": true,
+    "interval": "5m",
+    "pass_running": false,
+    "last_run_at": "2026-12-08T09:00:00Z",
+    "last_dispatched": 0,
+    "last_skipped": 0
+  }
+}

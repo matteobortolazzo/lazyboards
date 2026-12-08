@@ -10,19 +10,25 @@ XDG_RUNTIME_DIR; it dies with the recording shell.
 
 Window names join demo-repo cards by ticket-number prefix: keep them in sync
 with the issues seeded by demo-repo-seed.sh (#7/#8 Implementing, #4 Refined).
+
+Optional override: set DEMO_CENCI_SNAPSHOT to the absolute path of a JSON file
+holding one StateSnapshot to serve that snapshot instead of the built-in one
+(for example mobile-queue-prototype/cenci-snapshot.json). With it unset the
+built-in snapshot is served byte-for-byte as before. A missing file, invalid
+JSON, JSON that is not an object, or a non-list "windows" prints one line to
+stderr and exits non-zero before the runtime directory is created and before any
+existing socket is removed or bound.
+
+The board's socket search no longer probes $XDG_RUNTIME_DIR itself, so point it
+at the directory this script binds:
+  CENCI_SOCKET_DIR=$XDG_RUNTIME_DIR/cenci
 """
 import json
 import os
 import socket
+import sys
 import threading
 import time
-
-sock_dir = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cenci")
-os.makedirs(sock_dir, mode=0o700, exist_ok=True)
-sock_path = os.path.join(sock_dir, "cenci.sock")
-if os.path.exists(sock_path):
-    os.unlink(sock_path)
-
 
 def window(name, status, task):
     return {
@@ -62,7 +68,27 @@ snapshot = {
         "last_skipped": 1,
     },
 }
+override_path = os.environ.get("DEMO_CENCI_SNAPSHOT")
+if override_path is not None:
+    try:
+        with open(override_path) as f:
+            snapshot = json.load(f)
+    except (OSError, ValueError) as err:
+        sys.exit("demo-cenci-fake: cannot load DEMO_CENCI_SNAPSHOT: %s" % err)
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("windows", []), list):
+        sys.exit(
+            "demo-cenci-fake: DEMO_CENCI_SNAPSHOT must hold one JSON object "
+            "whose windows (if present) is a list"
+        )
 line = (json.dumps(snapshot) + "\n").encode()
+
+# Only touch the runtime directory and any existing socket once the snapshot
+# is known good, so a bad override leaves no side effects behind.
+sock_dir = os.path.join(os.environ["XDG_RUNTIME_DIR"], "cenci")
+os.makedirs(sock_dir, mode=0o700, exist_ok=True)
+sock_path = os.path.join(sock_dir, "cenci.sock")
+if os.path.exists(sock_path):
+    os.unlink(sock_path)
 
 
 def serve(conn):
