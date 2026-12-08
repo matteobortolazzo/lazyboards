@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Story queue (prototype)</title>
+<style>
+  * { box-sizing: border-box; }
+  html { background: #121212; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    padding: 12px 12px 24px;
+    background: #121212;
+    color: #eeeeee;
+    font: 16px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 480px; margin: 0 auto; }
+  h2 {
+    margin: 20px 0 8px;
+    font: 600 13px/1.2 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #8a8a8a;
+  }
+  h2:first-child { margin-top: 4px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 64px;
+    margin: 0 0 8px;
+    padding: 10px 10px 10px 12px;
+    background: #1c1c1c;
+    border: 1px solid #2c2c2c;
+    border-left-width: 4px;
+    border-radius: 4px;
+  }
+  .row.waiting { border-left-color: #ff5f5f; border-left-style: solid; }
+  .row.fresh { border-left-color: #5fafff; border-left-style: solid; }
+  .row.unknown { border: 1px dashed #585858; border-left: 4px dashed #585858; }
+  .row.offline { border-left-color: #585858; border-left-style: dotted; }
+  .row-body { flex: 1 1 auto; min-width: 0; }
+  .meta {
+    font: 12px/1.3 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    color: #8a8a8a;
+    overflow-wrap: anywhere;
+  }
+  .title {
+    margin-top: 2px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .status-line { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    font: 600 12px/1.4 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    border: 1px solid #8a8a8a;
+    border-radius: 3px;
+    color: #8a8a8a;
+  }
+  .badge.waiting { color: #ff5f5f; border-color: #ff5f5f; border-style: solid; }
+  .badge.unknown { color: #8a8a8a; border-color: #585858; border-style: dashed; }
+  .badge.offline { color: #8a8a8a; border-color: #585858; border-style: dotted; }
+  .hint { font-size: 12px; color: #ffd787; overflow-wrap: anywhere; }
+  .placeholder {
+    padding: 14px 12px;
+    color: #8a8a8a;
+    border: 1px dashed #2c2c2c;
+    border-radius: 4px;
+  }
+
+  .notice, .error {
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border-radius: 4px;
+    font: 13px/1.35 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    overflow-wrap: anywhere;
+  }
+  .notice { color: #ffd787; border: 1px dashed #585858; }
+  .error { color: #ff5f5f; border: 1px solid #ff5f5f; }
+  .notice[hidden], .error[hidden] { display: none; }
+
+  .request {
+    min-height: 44px;
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    background: #1c1c1c;
+    border: 1px solid #2c2c2c;
+    border-radius: 4px;
+    font: 13px/1.35 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    overflow-wrap: anywhere;
+  }
+
+  button { font: inherit; }
+  .action {
+    flex: 0 0 auto;
+    min-width: 84px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font-weight: 600;
+    color: #121212;
+    cursor: pointer;
+    transition: background-color 120ms ease-out, transform 120ms ease-out;
+  }
+  .action.resume { background: #ff5f5f; }
+  .action.resume:active { background: #d94c4c; transform: scale(0.98); }
+  .action.refine { background: #5fafff; }
+  .action.refine:active { background: #4a8fd1; transform: scale(0.98); }
+  .action:disabled {
+    background: transparent;
+    color: #8a8a8a;
+    border: 1px dashed #585858;
+    cursor: not-allowed;
+    transform: none;
+  }
+  button:focus-visible { outline: 2px solid #eeeeee; outline-offset: 2px; }
+
+  #scrim {
+    position: fixed;
+    top: 0; right: 0; bottom: 0; left: 0;
+    background: rgba(0, 0, 0, 0.6);
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 180ms ease-out, visibility 0s linear 180ms;
+  }
+  #scrim.open { visibility: visible; opacity: 1; transition-delay: 0s; }
+  #sheet {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    background: #1c1c1c;
+    border-top: 1px solid #585858;
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 180ms ease-out, visibility 0s linear 180ms;
+  }
+  #sheet.open { transform: translateY(0); visibility: visible; transition-delay: 0s; }
+  #sheet-title { font-weight: 600; overflow-wrap: anywhere; }
+  #sheet-dest, #sheet-caveat, #sheet-note {
+    margin-top: 6px;
+    font: 13px/1.35 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    color: #8a8a8a;
+    overflow-wrap: anywhere;
+  }
+  #sheet-note { color: #ffd787; }
+  .sheet-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .sheet-actions button {
+    min-height: 48px;
+    border-radius: 4px;
+    border: 1px solid #585858;
+    background: transparent;
+    color: #eeeeee;
+    cursor: pointer;
+  }
+  #sheet-confirm { background: #eeeeee; color: #121212; border-color: #eeeeee; font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .action, #scrim, #sheet { transition: none; }
+    .action:active { transform: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p id="error" class="error" role="alert" hidden></p>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <section>
+    <h2 id="needs-heading">Needs your input</h2>
+    <ul id="needs-list"></ul>
+  </section>
+  <section>
+    <h2 id="new-heading">New</h2>
+    <ul id="new-list"></ul>
+  </section>
+  <section id="requested" hidden>
+    <h2 id="requested-heading">Requested</h2>
+    <ul id="requested-list"></ul>
+  </section>
+</main>
+
+<div id="scrim"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
+  <div id="sheet-title"></div>
+  <div id="sheet-dest"></div>
+  <div id="sheet-caveat"></div>
+  <div id="sheet-note"></div>
+  <div class="sheet-actions">
+    <button type="button" id="sheet-confirm">Confirm</button>
+    <button type="button" id="sheet-cancel">Cancel</button>
+  </div>
+</div>
+
+<script src="fixtures.js"></script>
+<script>
+(function () {
+  // Every fixture string reaches the page through textContent, never as markup.
+  var KNOWN_NOT_QUEUED = { idle: 1, running: 1, stopped: 1, failed: 1 };
+  var requested = new Map(); // "owner/name#n" -> request, so a repeat tap adds nothing
+  var pending = null;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function byId(id) { return document.getElementById(id); }
+
+  function keyOf(row) { return row.repo + "#" + row.number; }
+
+  function hasDestination(row) {
+    return !!(row && row.destination && row.destination.kind);
+  }
+
+  function destinationLabel(d) {
+    if (!d || !d.kind) return "No destination";
+    return d.name ? d.kind + ": " + d.name : d.kind;
+  }
+
+  function ageText(minutes) {
+    if (minutes < 60) return Math.max(1, Math.round(minutes)) + " min";
+    return Math.round(minutes / 60) + " h";
+  }
+
+  // Decide which list a row lands in and how it is labelled; null = not a queue row.
+  // The old-timestamp rule is a prototype-only rule: lazyboards' production Go code
+  // does not read StateSnapshot.Timestamp (only dispatch.daemon_running is consumed),
+  // so the terminal board can show a stale watcher only through daemon_running.
+  function classify(row, scenario) {
+    if (row.status === "done") return null;
+    if (row.status === "absent") {
+      return { list: "new", cls: "fresh", action: "Refine" };
+    }
+    if (KNOWN_NOT_QUEUED[row.status]) return null;
+    if (!row.hostOnline) {
+      return { list: "needs", cls: "offline", action: "Resume", label: "Host offline",
+               hint: "No answer from the host", disabled: true };
+    }
+    var age = (Date.parse(scenario.now) - Date.parse(row.snapshotTimestamp)) / 60000;
+    var stale = !(age <= scenario.staleAfterMinutes); // an unparsable time counts as stale
+    if (row.status !== "need-input" || row.daemonRunning === false || stale) {
+      var why = row.daemonRunning === false ? "Watcher stopped"
+        : stale && !isNaN(age) ? "Last update " + ageText(age) + " ago"
+        : "Status not reported";
+      return { list: "needs", cls: "unknown", action: "Resume", label: "Status unknown",
+               hint: why, note: "Status unknown: check the session before you answer." };
+    }
+    return { list: "needs", cls: "waiting", action: "Resume", label: "Waiting on you" };
+  }
+
+  function buildRow(row, info) {
+    var key = keyOf(row);
+    var li = el("li", "row " + info.cls);
+    li.setAttribute("data-row", key);
+    var body = el("div", "row-body");
+    body.appendChild(el("div", "meta", row.repo + " #" + row.number));
+    body.appendChild(el("div", "title", row.title));
+    var noDest = !hasDestination(row);
+    if (info.label || noDest) {
+      var line = el("div", "status-line");
+      if (info.label) line.appendChild(el("span", "badge " + info.cls, info.label));
+      if (info.hint) line.appendChild(el("span", "hint", info.hint));
+      if (noDest) line.appendChild(el("span", "hint", "No destination"));
+      body.appendChild(line);
+    }
+    li.appendChild(body);
+    var btn = el("button", "action " + info.action.toLowerCase(), info.action);
+    btn.setAttribute("type", "button");
+    btn.setAttribute("aria-label", info.action + " " + key);
+    if (info.disabled || noDest) btn.disabled = true;
+    btn.addEventListener("click", function () { openSheet(row, info); });
+    li.appendChild(btn);
+    return li;
+  }
+
+  function fill(listId, items, placeholder) {
+    var list = byId(listId);
+    list.textContent = "";
+    if (items.length === 0) {
+      list.appendChild(el("li", "placeholder", placeholder));
+      return;
+    }
+    items.forEach(function (li) { list.appendChild(li); });
+  }
+
+  function hasOwn(obj, name) {
+    return Object.prototype.hasOwnProperty.call(obj, name);
+  }
+
+  function setLine(id, text) {
+    var e = byId(id);
+    e.textContent = text;
+    if (text) e.removeAttribute("hidden"); else e.setAttribute("hidden", "");
+  }
+
+  // Missing data or a throwing row must never read as an empty queue: the lists
+  // are cleared (no placeholders) and one visible error line is shown instead.
+  function renderFailure() {
+    byId("needs-list").textContent = "";
+    byId("new-list").textContent = "";
+    byId("requested-list").textContent = "";
+    byId("requested").setAttribute("hidden", "");
+    setLine("notice", "");
+    setLine("error", "Queue data failed to load");
+  }
+
+  function render() {
+    try {
+      var scenarios = window.QUEUE_SCENARIOS;
+      if (!scenarios || typeof scenarios !== "object") throw new Error("no scenarios");
+      var name = (location.hash || "").replace(/^#/, "");
+      var known = hasOwn(scenarios, name);
+      if (!known && !hasOwn(scenarios, "default")) throw new Error("no default scenario");
+      var scenario = scenarios[known ? name : "default"];
+      if (!scenario || !Array.isArray(scenario.rows)) throw new Error("bad scenario");
+      var needs = [];
+      var fresh = [];
+      scenario.rows.forEach(function (row) {
+        var info = classify(row, scenario);
+        if (!info) return;
+        (info.list === "needs" ? needs : fresh).push(buildRow(row, info));
+      });
+      setLine("error", "");
+      setLine("notice", name && !known
+        ? 'Unknown scenario "' + name.slice(0, 40) + '", showing default' : "");
+      fill("needs-list", needs, "Nothing needs you right now");
+      fill("new-list", fresh, "No new stories");
+      renderRequested();
+    } catch (e) {
+      console.error("queue render failed", e);
+      renderFailure();
+    }
+  }
+
+  function renderRequested() {
+    var list = byId("requested-list");
+    list.textContent = "";
+    requested.forEach(function (r) {
+      list.appendChild(el("li", "request",
+        r.key + " · " + r.action + " · " + destinationLabel(r.destination)));
+    });
+    var section = byId("requested");
+    if (requested.size === 0) section.setAttribute("hidden", ""); else section.removeAttribute("hidden");
+  }
+
+  function openSheet(row, info) {
+    if (!hasDestination(row)) return;
+    var key = keyOf(row);
+    pending = { key: key, action: info.action, destination: row.destination };
+    byId("sheet-title").textContent = info.action + " " + key + "?";
+    byId("sheet-dest").textContent = "Destination: " + destinationLabel(row.destination);
+    byId("sheet-caveat").textContent = row.destination.kind === "verified native destination"
+      ? "Assumes cenci#1646 ships a repo-qualified identity (unimplemented today)." : "";
+    byId("sheet-note").textContent = info.note || "";
+    byId("sheet").classList.add("open");
+    byId("sheet").setAttribute("aria-hidden", "false");
+    byId("scrim").classList.add("open");
+    byId("sheet-confirm").focus();
+  }
+
+  function closeSheet() {
+    pending = null;
+    byId("sheet").classList.remove("open");
+    byId("sheet").setAttribute("aria-hidden", "true");
+    byId("scrim").classList.remove("open");
+  }
+
+  byId("sheet-confirm").addEventListener("click", function () {
+    if (pending && !requested.has(pending.key)) requested.set(pending.key, pending);
+    closeSheet();
+    renderRequested();
+  });
+  byId("sheet-cancel").addEventListener("click", closeSheet);
+  byId("scrim").addEventListener("click", closeSheet);
+  document.addEventListener("keydown", function (e) {
+    if (e && e.key === "Escape") closeSheet();
+  });
+  window.addEventListener("hashchange", function () {
+    closeSheet(); // a sheet opened for the old scenario must not confirm into the new one
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
