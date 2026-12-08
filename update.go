@@ -45,6 +45,9 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return b.handleCleanupFollowUpTick(msg)
 
 	case herdrSnapshotMsg:
+		if msg.err != nil && !b.herdrUnavailable {
+			debuglog.Errorf("Herdr agent list: %v", msg.err)
+		}
 		b.herdrUnavailable = msg.err != nil
 		b.setVisibleAgents(msg.snapshot)
 		if b.herdrWatcher == nil {
