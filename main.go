@@ -509,7 +509,7 @@ func main() {
 	board.herdrHost = agenthost.InHerdr()
 	if board.herdrHost {
 		board.herdrWatcher = herdr.NewWatcher()
-		defer board.herdrWatcher.Close()
+		defer func() { _ = board.herdrWatcher.Close() }()
 	} else {
 		board.tmuxSession = resolveTmuxSession(action.DefaultExecutor{})
 	}
