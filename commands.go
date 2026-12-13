@@ -69,6 +69,17 @@ func focusHerdrAgentCmd(w cenciwatch.WindowState) tea.Cmd {
 	}
 }
 
+// openHerdrTabCmd runs a window: action inside Herdr (see herdr.OpenTab),
+// reporting the outcome as the same actionResultMsg runShellCmd produces.
+func openHerdrTabCmd(name, cwd, command string, focus bool) tea.Cmd {
+	return func() tea.Msg {
+		if err := herdr.OpenTab(context.Background(), herdr.Workspace(), name, cwd, command, focus); err != nil {
+			return actionResultMsg{success: false, message: "Error: " + truncateCell(sanitizeSingleLine(err.Error()), maxErrorOutputLen)}
+		}
+		return actionResultMsg{success: true, message: "Done"}
+	}
+}
+
 type herdrSnapshotMsg struct {
 	snapshot *cenciwatch.StateSnapshot
 	err      error

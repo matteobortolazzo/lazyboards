@@ -103,11 +103,18 @@ func (b Board) dispatchExpandedAction(act config.Action, vars map[string]string)
 		// user wrote.
 		cwd := action.ExpandTemplate(act.Cwd, vars)
 		if act.Window != "" {
+			window := action.ExpandTemplate(act.Window, vars)
+			// A board running directly in a Herdr pane opens a Herdr tab;
+			// tmux nested inside Herdr reports herdrHost false and keeps
+			// the tmux path below.
+			if b.herdrHost {
+				cmd := b.statusBar.SetTimedMessage("Running...", StatusInfo, longStatusMessageDuration)
+				return b, tea.Batch(cmd, openHerdrTabCmd(window, cwd, expanded, act.Focus))
+			}
 			if !insideTmux() {
-				cmd := b.statusBar.SetTimedMessage("Not inside tmux: window actions need a tmux session", StatusError, statusMessageDuration)
+				cmd := b.statusBar.SetTimedMessage("Not inside tmux or Herdr: window actions need one", StatusError, statusMessageDuration)
 				return b, cmd
 			}
-			window := action.ExpandTemplate(act.Window, vars)
 			cmd := b.statusBar.SetTimedMessage("Running...", StatusInfo, longStatusMessageDuration)
 			return b, tea.Batch(cmd, runShellCmd(b.executor, action.TmuxNewWindow(window, cwd, expanded, act.Focus)))
 		}
