@@ -70,7 +70,7 @@ func OpenTab(ctx context.Context, workspace, name, cwd, command string, focus bo
 	}
 	pane := response.Result.RootPane.PaneID
 	if pane == "" {
-		return errors.New("Herdr tab response has no root pane")
+		return errors.New("herdr tab response has no root pane")
 	}
 	_, err = run(ctx, "pane", "run", pane, runLine)
 	return err
@@ -87,7 +87,7 @@ func run(ctx context.Context, args ...string) ([]byte, error) {
 	cmd.Stderr = &stderr
 	output, err := cmd.Output()
 	if ctx.Err() != nil {
-		return nil, errors.New("Herdr timed out")
+		return nil, errors.New("herdr timed out")
 	}
 	if err != nil {
 		text := strings.TrimSpace(stderr.String())
