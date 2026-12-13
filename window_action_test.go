@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -138,8 +141,83 @@ func TestWindowAction_OutsideTmuxRefusesWithAMessage(t *testing.T) {
 	if len(fe.RunShellCalls) != 0 {
 		t.Errorf("RunShellCalls = %v, want none: a window action outside tmux must not shell out at all", fe.RunShellCalls)
 	}
-	if !strings.Contains(strings.ToLower(b.statusBar.message), "tmux") {
-		t.Errorf("status bar message = %q, want it to explain that a window action needs tmux", b.statusBar.message)
+	if msg := strings.ToLower(b.statusBar.message); !strings.Contains(msg, "tmux") || !strings.Contains(msg, "herdr") {
+		t.Errorf("status bar message = %q, want it to explain that a window action needs tmux or Herdr", b.statusBar.message)
+	}
+}
+
+// --- window: inside Herdr ---
+
+// recordingHerdr installs a Herdr stub that logs each argument on its own
+// line (invocations separated by "--") and answers `tab create` with the
+// response shape the Herdr CLI reference documents.
+func recordingHerdr(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("needs sh")
+	}
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls.log")
+	script := "#!/bin/sh\n" +
+		"for a in \"$@\"; do printf '%s\\n' \"$a\" >> '" + log + "'; done\n" +
+		"printf -- '--\\n' >> '" + log + "'\n" +
+		"if [ \"$1\" = tab ]; then echo '{\"result\":{\"tab\":{\"tab_id\":\"w1:t9\"},\"root_pane\":{\"pane_id\":\"w1:p9\"}}}'; fi\n"
+	bin := filepath.Join(dir, "herdr")
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HERDR_BIN_PATH", bin)
+	t.Setenv("HERDR_WORKSPACE_ID", "w1")
+	return log
+}
+
+func TestWindowAction_InHerdrOpensATab(t *testing.T) {
+	t.Setenv("TMUX", "")
+	log := recordingHerdr(t)
+	actions := map[string]config.Action{
+		"W": {Name: "Serve", Type: "shell", Command: "echo {title}", Window: "card-{number}", Cwd: "/repos/{title}", Focus: true},
+	}
+	b, fe := newActionTestBoard(t, actions)
+	b.herdrHost = true
+	selected := b.Columns[b.ActiveTab].Cards[b.Columns[b.ActiveTab].Cursor]
+
+	m, cmd := b.Update(keyMsg("W"))
+	b = m.(Board)
+	var result actionResultMsg
+	for _, msg := range collectMsgs(cmd) {
+		if r, ok := msg.(actionResultMsg); ok {
+			result = r
+		}
+	}
+
+	if len(fe.RunShellCalls) != 0 {
+		t.Errorf("RunShellCalls = %v, want none: Herdr is driven directly, not through tmux", fe.RunShellCalls)
+	}
+	if !result.success {
+		t.Fatalf("action result = %+v, want success", result)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(string(data), "\n")
+	wantCommand := "echo " + action.ShellEscape(action.Slugify(selected.Title))
+	for _, want := range []string{
+		"tab", "create", "--workspace", "w1", "--focus",
+		fmt.Sprintf("card-%d", selected.Number),
+		"/repos/" + action.Slugify(selected.Title),
+		"LAZYBOARDS_WINDOW_COMMAND=" + wantCommand,
+		"pane", "run", "w1:p9",
+	} {
+		found := false
+		for _, a := range args {
+			if a == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("Herdr was not called with argument %q; calls:\n%s", want, data)
+		}
 	}
 }
 

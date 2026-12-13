@@ -456,7 +456,7 @@ A `terminal: true` action owns the terminal until it exits, so don't point one a
 
 ### Window Actions
 
-For a process that should keep running while you go back to the board — a dev server, an API, a worker, a log tail — give the action a `window:` and lazyboards opens a tmux window for it:
+For a process that should keep running while you go back to the board — a dev server, an API, a worker, a log tail — give the action a `window:` and lazyboards opens a tmux window for it (or a Herdr tab, when the board runs directly in a Herdr pane):
 
 ```yaml
 keymaps:
@@ -484,7 +484,7 @@ T: { name: Test worktree, type: shell, scope: pr,
      cwd: "{pr_worktree}", terminal: true, command: "go test ./..." }
 ```
 
-Window actions need a tmux session — running one outside tmux reports `Not inside tmux` in the status bar rather than failing with tmux's own error. `window:` and `terminal: true` are mutually exclusive (one detaches the command, the other hands it this terminal), as is `focus:` without a `window:`; both are load-time config errors. Other multiplexers aren't supported yet — a `window:` action outside tmux refuses regardless of what else is running.
+Window actions need tmux or Herdr. Running directly in a Herdr pane, the action opens a new tab in the board's workspace, labelled with the window name and started in `cwd`, then runs the command there. The tab closes when the command exits, just as a tmux window would. lazyboards passes each value to Herdr as a separate argument, and the command reaches the tab's shell through the `LAZYBOARDS_WINDOW_COMMAND` environment variable, so it is never typed into that shell. A tmux session running inside Herdr uses tmux. Anywhere else, the status bar reports `Not inside tmux or Herdr` rather than tmux's own error. `window:` and `terminal: true` are mutually exclusive (one detaches the command, the other hands it this terminal), as is `focus:` without a `window:`; both are load-time config errors. Other multiplexers aren't supported yet.
 
 Anything the fields can't express is still a plain `command:` — they're a shortcut for the common shape, not a replacement for writing your own shell.
 
