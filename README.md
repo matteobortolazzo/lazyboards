@@ -795,7 +795,11 @@ Core agents get a card badge and appear in `g a` only when their ticket number a
 
 In a Herdr pane, lazyboards automatically reads agents in the pane’s workspace, including when `cenci: false`. Running lazyboards inside tmux nested in Herdr selects tmux. A Herdr agent links to card #42 when its working directory belongs to the board’s GitHub repository and its reported title is `42` or begins with `42-`, such as `42-refine`. Agents from other repositories and panes with no identifiable checkout still appear in `A`. An unknown status appears as `?` in the list and contributes no activity badge or count.
 
-Press `Enter` to focus a native pane or tmux window, or show a Core terminal’s full address. From a card, `g a` selects a single match directly, opens a picker for several matches, or shows a message when there are none.
+Press `Enter` to focus the selected agent. From a card, `g a` goes directly to a single match, opens a picker for several matches, or shows a message when there are none.
+
+For a Core terminal, LazyBoards rechecks the selected program’s ID, full address and any ticket and repository labels against a fresh Watch snapshot before asking Herdr Desktop to focus it. Desktop focus is optional and requires `herdr-app` on your `PATH`. For example, a confirmed remote selection runs `herdr-app do agent.focus --terminal box/t1`. If Desktop is unavailable or the selection can no longer be confirmed, the status bar shows the last known address. Opening or refreshing the list never runs a focus command.
+
+The selection follows a Core program when a new alert reorders the list. If the program disappears or its ticket or repository changes, `Enter` shows the last known address. Move the cursor or reopen the list to select another agent.
 
 | Key | Command | Action |
 |-----|---------|--------|

@@ -88,8 +88,8 @@ func (b Board) handleAgentListWheel(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// reflects the current tmux/cenci state, which can change between
 	// renders (see docs/list-cursor-invariants.md).
 	entries := b.agentListEntries()
-	b.agentList.cursor = clampCursor(b.agentList.cursor, len(entries), msg.Button == tea.MouseButtonWheelDown)
-	b.statusBar.SetActionHints(b.agentRowHints(entries))
+	cursor := clampCursor(b.agentList.cursor, len(entries), msg.Button == tea.MouseButtonWheelDown)
+	b.moveAgentSelection(entries, cursor)
 	return b, nil
 }
 

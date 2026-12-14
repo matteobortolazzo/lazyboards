@@ -17,6 +17,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // snapshotMaxBytes bounds the size of a single StateSnapshot JSON line so a
@@ -163,6 +164,74 @@ func secureSocketDir(dir string) bool {
 func isSocket(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode()&os.ModeSocket != 0
+}
+
+// Current rechecks a user-selected locator against a new Watch connection.
+// Never consume the board's subscription or trust an address after reuse.
+func (r CoreRef) Current(name string) bool {
+	m := HerdrMachine{Name: r.Machine, Local: r.Local}
+	if r.Stale || !coreDigest.MatchString(r.ID) || !m.validTerminal(r.Terminal) {
+		return false
+	}
+	path := defaultSocketPath()
+	if !filepath.IsAbs(path) || !secureSocketDir(filepath.Dir(path)) || !isSocket(path) {
+		return false
+	}
+	d := net.Dialer{Deadline: time.Now().Add(time.Second)}
+	conn, err := d.Dial("unix", path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.SetReadDeadline(d.Deadline); err != nil {
+		return false
+	}
+	line, err := bufio.NewReaderSize(conn, snapshotMaxBytes).ReadSlice('\n')
+	return err == nil && r.matches(line, name)
+}
+
+// Unlike display, focus needs explicit freshness and identity fields.
+// Pointers distinguish a wire false from a missing or null flag.
+func (r CoreRef) matches(line []byte, name string) bool {
+	var s struct {
+		Herdr struct {
+			Stale    *bool
+			Machines []struct {
+				Name, State  string
+				Local, Stale *bool
+				Agents       []struct {
+					ID, Terminal, Name string
+					RepoKey            string `json:"repo_key"`
+					Helper, Stale      *bool
+				}
+			}
+		}
+	}
+	if json.Unmarshal(line, &s) != nil || s.Herdr.Stale == nil || *s.Herdr.Stale {
+		return false
+	}
+	found := false
+	for _, m := range s.Herdr.Machines {
+		for _, a := range m.Agents {
+			// Check before grouping: duplicate IDs or competing roots are
+			// ambiguous even if they would collapse to one display row.
+			if a.ID != r.ID && (a.Terminal != r.Terminal || a.Helper != nil && *a.Helper) {
+				continue
+			}
+			if found || a.ID != r.ID || a.Terminal != r.Terminal || a.Helper == nil ||
+				a.Stale == nil || *a.Stale || m.Stale == nil || *m.Stale || m.State != "connected" ||
+				m.Name != r.Machine || m.Local == nil || *m.Local != r.Local {
+				return false
+			}
+			// A program can change ticket or gain a repository label without
+			// changing ID. Helpers have their own ID but no card association.
+			if *a.Helper != r.Helper || !r.Helper && (a.RepoKey != r.RepoKey || a.Name != name) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
 }
 
 // ReadNext dials the cenci socket if not already connected, then reads

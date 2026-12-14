@@ -65,9 +65,21 @@ func TestCoreAgentsInsideTmux(t *testing.T) {
 		t.Fatal("Core rows reached the cleanup or shell-action snapshot")
 	}
 	b = sendKeys(t, b, "j", "j")
-	m, clear := b.Update(arrowMsg(tea.KeyEnter))
+	dir := t.TempDir()
+	for _, k := range []string{"CENCI_SOCKET_DIR", "XDG_STATE_HOME", "TMPDIR", "PATH"} {
+		t.Setenv(k, dir)
+	}
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	if cmd == nil || m.(Board).mode != normalMode || m.(Board).statusBar.message != "" {
+		t.Fatal("expected asynchronous Core focus on Enter")
+	}
+	msgs := collectMsgs(cmd)
+	if len(msgs) != 1 {
+		t.Fatal("expected a focus result")
+	}
+	m, clear := m.Update(msgs[0])
 	b = m.(Board)
-	if clear == nil || b.mode != normalMode || len(fe.RunShellCalls) != 0 || !strings.Contains(b.statusBar.message, "box/t1") {
+	if clear == nil || len(fe.RunShellCalls) != 0 || !strings.Contains(b.statusBar.message, "box/t1") {
 		t.Fatalf("expected a locator without tmux, got %q, %v", b.statusBar.message, fe.RunShellCalls)
 	}
 }
@@ -86,10 +98,6 @@ func TestCoreCardUsesWatchRepositoryKey(t *testing.T) {
 	}
 	if b.agentSessionBusy(42) || b.agentStatusForNumber(42) != nil || b.resolveWindowName(42, "Review") == "42-implement" {
 		t.Fatal("a matched Core badge influenced cleanup or shell actions")
-	}
-	m, clear := sendKey(t, b, keyMsg("g")).Update(keyMsg("a"))
-	if clear == nil || !strings.Contains(m.(Board).statusBar.message, "box/t1") || len(fe.RunShellCalls) != 0 {
-		t.Fatal("single match did not show the qualified locator")
 	}
 	b.repoName = "other"
 	if v := b.View(); strings.Contains(v, "box/t1") || strings.Contains(sendKey(t, b, keyMsg("A")).View(), "Column A #42") {
@@ -120,6 +128,17 @@ func TestCoreCardUsesWatchRepositoryKey(t *testing.T) {
 	}
 }
 
+func TestCoreBadgeDuringSearch(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.Height, b.repoOwner, b.repoName, b.providerName = 10, "acme", "repo", "github"
+	b = sendKey(t, sendKey(t, b, keyMsg("/")), arrowMsg(tea.KeyDown))
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: coreAgents(t)})
+	h, w, _ := b.layoutDimensions()
+	if list := b.viewCardList(b.Columns[0], h, w, lipgloss.NewStyle()); !strings.Contains(list, "#7 Card B") {
+		t.Fatal(list)
+	}
+}
+
 func TestAgentRefreshKeepsSelectedCardVisible(t *testing.T) {
 	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
 	b.repoOwner, b.repoName, b.providerName = "acme", "repo", "github"
@@ -137,6 +156,11 @@ func TestAgentRefreshKeepsSelectedCardVisible(t *testing.T) {
 			t.Fatalf("incorrect hit test for row %d of a %d-line panel", row, h)
 		}
 	}
+	b.Columns[0].Cards[0].Title = strings.Repeat("界", w/2+1)
+	if list := b.viewCardList(b.Columns[0], h, w, lipgloss.NewStyle()); lipgloss.Height(list) > h || strings.Count(list, "界") != w/2+1 {
+		t.Fatalf("wide title displaced an agent row: %s", list)
+	}
+	b.Columns[0].Cards[0].Title = "Card A"
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: &cenciwatch.StateSnapshot{}})
 	b = sendKey(t, b, keyMsg("j"))
 	if b.selectedCard().Number != 7 || b.Columns[0].ScrollOffset != 0 {
@@ -237,7 +261,7 @@ func TestCoreAgentListFitsSmallScreens(t *testing.T) {
 	s.Windows = threeWindows()
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	b = sendKeys(t, b, "A", "k")
-	for _, size := range [][2]int{{20, 6}, {45, 10}, {80, 11}} {
+	for _, size := range [][2]int{{20, 3}, {20, 6}, {45, 10}, {80, 11}} {
 		b = sendKey(t, b, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("offline")})
 		for _, want := range []string{"? box/t1", "! box/t1"} {
@@ -245,6 +269,24 @@ func TestCoreAgentListFitsSmallScreens(t *testing.T) {
 				t.Errorf("at %v want %q within bounds: %s", size, want, v)
 			}
 			b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+		}
+	}
+}
+
+func TestCoreFocusLongMachineName(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.Width, b.repoOwner, b.repoName, b.providerName = 44, "acme", "repo", "github"
+	s := coreAgents(t)
+	m := &s.Herdr.Machines[1]
+	m.Name = strings.Repeat("a", 32)
+	for i := range m.Agents {
+		a := &m.Agents[i]
+		a.Terminal, a.Name, a.Helper = fmt.Sprintf("%s/t%d", m.Name, i+1), "42-implement", false
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	for _, v := range []string{b.View(), sendKeys(t, b, "g", "a").View()} {
+		if !strings.Contains(v, "/t1") || !strings.Contains(v, "/t2") {
+			t.Errorf("focus targets became indistinguishable: %s", v)
 		}
 	}
 }
@@ -261,9 +303,18 @@ func TestCoreAgentsReconnect(t *testing.T) {
 	if v := b.View(); !strings.Contains(v, "? box/t1") || !strings.Contains(v, "stale") || strings.Contains(v, "! box/t1") {
 		t.Fatalf("lost connection still looks live: %s", v)
 	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: &cenciwatch.StateSnapshot{}})
+	for _, v := range []string{b.View(), b.statusBar.View(200, 0, 0)} {
+		if !strings.Contains(v, "Show last address") || strings.Contains(v, "Navigate") || strings.Contains(v, "Focus or show") {
+			t.Fatalf("missing selection has misleading actions: %s", v)
+		}
+	}
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	if v := b.View(); !strings.Contains(v, "! box/t1") || strings.Contains(v, "stale") || strings.Count(v, "box/t1") != 1 {
 		t.Fatalf("reconnect failed: %s", v)
+	}
+	if !strings.Contains(b.statusBar.View(200, 0, 0), "Focus or show address") {
+		t.Fatal("fresh row retained its address-only hint")
 	}
 	s = coreAgents(t)
 	s.Herdr.Machines[1].State = "needs_login"

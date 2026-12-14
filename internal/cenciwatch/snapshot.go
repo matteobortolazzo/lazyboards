@@ -131,7 +131,7 @@ type StatusSummary struct {
 // terminal where they run, without inflating the number of sessions.
 type CoreRef struct {
 	ID, Terminal, Machine, RepoKey string
-	Local, Stale                   bool
+	Local, Stale, Helper           bool
 	Helpers                        int
 }
 
@@ -195,7 +195,7 @@ var (
 	coreToken   = regexp.MustCompile(`^[\pL\pN._+#-]{1,96}$`)
 	coreAddress = regexp.MustCompile(`^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$`)
 	coreAlias   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
-	coreRepoKey = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	coreDigest  = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 func displayToken(s string) string {
@@ -245,11 +245,14 @@ func (m HerdrMachine) terminalRow(group []HerdrAgent) (WindowState, bool) {
 		}
 	}
 	ref.ID, ref.Terminal = displayToken(root.ID), root.Terminal
+	ref.Helper = root.Helper
 	ref.Stale = m.Stale || root.Stale || len(group)-ref.Helpers > 1
 	if !m.validTerminal(root.Terminal) {
 		ref.Terminal, ref.Stale = "unknown", true
 	}
-	if !ref.Stale && !root.Helper && coreRepoKey.MatchString(root.RepoKey) {
+	// Retain the label across an outage for identity comparison. Stale
+	// rows are still excluded from card matching and Desktop focus.
+	if !root.Helper && coreDigest.MatchString(root.RepoKey) {
 		ref.RepoKey = root.RepoKey
 	}
 	status := "unknown"
