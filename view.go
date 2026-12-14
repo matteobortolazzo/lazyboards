@@ -2688,9 +2688,8 @@ var machineStatus = map[string]string{
 // note when the same consecutive-error threshold that clears the status-bar
 // dispatch segment has been reached (the list then shows the last known
 // snapshot). dispatchLoopSource applies the same threshold as its
-// live-vs-CLI trust gate for the dispatch modal's Loop line. The
-// empty/unavailable branches deliberately render no enter hint, matching
-// handleAgentListModeKey's empty-list guard
+// live-vs-CLI trust gate for the dispatch modal's Loop line. If a refresh
+// empties the list, Enter remains available only for a saved Core address
 // (docs/view-state-consistency.md).
 func (b Board) viewAgentListModal() string {
 	modalWidth := b.modalWidth(60)

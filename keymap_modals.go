@@ -191,10 +191,7 @@ var agentListHintSpecs = []hintSpec{
 	{desc: "Go to window", commands: []keymap.CommandID{keymap.CommandAgentListGoToWindow}},
 }
 
-// agentListEmptyHintSpecs curates the agents list modal's status-bar hints
-// for its empty/unavailable states, transcribed from the deleted
-// agentListEmptyHints var: enter and j/k are no-ops there, so hinting them
-// would advertise keys that silently do nothing.
+// An empty list with no saved Core selection only offers Cancel.
 var agentListEmptyHintSpecs = []hintSpec{
 	{desc: "Cancel", commands: []keymap.CommandID{keymap.CommandAgentListClose}},
 }

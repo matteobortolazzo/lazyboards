@@ -72,6 +72,7 @@ func TestCoreFocus(t *testing.T) {
 		{selection{remote, before, after, list, nil}, "reordered list", wire, "ok", argv, StatusSuccess},
 		{selection{remote, before, after, []string{"g", "a"}, nil}, "reordered picker", wire, "ok", argv, StatusSuccess},
 		{selection{remote, mixed, removed, picker, nil}, "removed from picker", wire, "ok", "", StatusWarning},
+		{selection{remote, coreAgents(t), &cenciwatch.StateSnapshot{}, list, nil}, "empty after refresh", wire, "ok", "", StatusWarning},
 		{selection{remote, mixed, removed, picker, wheelDownMsg()}, "wheel clamped after removal", wire, "ok", "", StatusWarning},
 		{selection{remote, mixed, removed, picker, keyMsg("j")}, "single row after removal", wire, "ok", "", StatusWarning},
 		{selection{remote, coreAgents(t), replaced, list, nil}, "replaced in list", strings.Replace(wire, id, strings.Repeat("a", 32), 1), "ok", "", StatusWarning},

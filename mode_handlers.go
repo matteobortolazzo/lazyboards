@@ -940,10 +940,9 @@ func (b Board) handleAgentJumpKey(card Card) (tea.Model, tea.Cmd) {
 // path (Q4). entries is derived live from the streamed snapshot BEFORE
 // dispatch, exactly as before the conversion (agentListState's doc comment):
 // a snapshot arriving mid-modal can shrink the row count, so every branch
-// below must re-clamp against this fresh entries, not a stale count. Enter
-// closes the modal and switches the tmux client to the selected agent's
-// window; the empty-list guard mirrors viewAgentListModal's
-// empty/unavailable states (docs/view-state-consistency.md).
+// below uses the current rows. Enter can switch a tmux window or request
+// Core focus. If a selected Core program disappears, Enter only shows its
+// last address (docs/view-state-consistency.md).
 func (b Board) handleAgentListModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	entries := b.agentListEntries()
 

@@ -1801,11 +1801,9 @@ func (b *Board) closeHelp() {
 func (b *Board) refreshAgentList() {
 	b.displayAgents = b.collectAgentWindows()
 	b.clampScrollOffset() // Badges above the selected card can change height.
-	// Live snapshots can shrink the agents list while its modal is open;
-	// clamp at the mutation site (docs/list-cursor-invariants.md) and
-	// keep the hints in step with the empty/non-empty branch the view
-	// renders (docs/view-state-consistency.md) — a list that empties
-	// mid-open must stop hinting enter/j/k, and vice versa.
+	// Clamp on snapshot changes (docs/list-cursor-invariants.md) and
+	// keep hints in sync with the current selection. An empty list can
+	// still offer the last address of a previously selected Core program.
 	if b.mode == agentListMode {
 		rows := b.agentListEntries()
 		s := &b.agentList
