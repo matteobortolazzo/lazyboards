@@ -815,6 +815,10 @@ type agentListEntry struct {
 type agentListState struct {
 	cursor     int
 	cardNumber int
+	// Follow the selected program through Watch's attention-first ordering.
+	core *cenciwatch.CoreRef
+	name string
+	lost bool
 }
 
 // Agents-modal state messages, shared by viewAgentListModal and
@@ -1332,7 +1336,25 @@ func (b *Board) enterAgentListForCard(number int) {
 func (b *Board) enterAgentListScoped(cardNumber int) {
 	b.agentList = agentListState{cursor: 0, cardNumber: cardNumber}
 	b.mode = agentListMode
-	b.statusBar.SetActionHints(b.agentRowHints(b.agentListEntries()))
+	b.selectAgentRow(b.agentListEntries())
+}
+
+func (b *Board) moveAgentSelection(rows []agentListEntry, cursor int) {
+	// An edge-clamped wheel event must not accept a replacement row.
+	if cursor != b.agentList.cursor {
+		b.agentList.cursor = cursor
+		b.selectAgentRow(rows)
+	}
+}
+
+func (b *Board) selectAgentRow(rows []agentListEntry) {
+	s := &b.agentList
+	s.core, s.name, s.lost = nil, "", false
+	if s.cursor >= 0 && s.cursor < len(rows) {
+		w := rows[s.cursor].window
+		s.core, s.name = w.Core, w.WindowName
+	}
+	b.statusBar.SetActionHints(b.agentRowHints(rows))
 }
 
 // createModalWidth returns the modal width for the create-card dialog: 60% of

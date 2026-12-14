@@ -191,16 +191,21 @@ var agentListHintSpecs = []hintSpec{
 	{desc: "Go to window", commands: []keymap.CommandID{keymap.CommandAgentListGoToWindow}},
 }
 
-// agentListEmptyHintSpecs curates the agents list modal's status-bar hints
-// for its empty/unavailable states, transcribed from the deleted
-// agentListEmptyHints var: enter and j/k are no-ops there, so hinting them
-// would advertise keys that silently do nothing.
+// An empty list with no saved Core selection only offers Cancel.
 var agentListEmptyHintSpecs = []hintSpec{
 	{desc: "Cancel", commands: []keymap.CommandID{keymap.CommandAgentListClose}},
 }
 
 // Machine-only rows can be scrolled to, but have no focus target.
 func (b Board) agentRowHints(rows []agentListEntry) []Hint {
+	if b.agentList.lost {
+		specs := slices.Clone(agentListHintSpecs)
+		specs[2].desc = "Show last address"
+		if len(rows) < 2 {
+			specs = slices.Delete(specs, 1, 2)
+		}
+		return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), specs)
+	}
 	if len(rows) == 0 {
 		return b.agentListEmptyHints()
 	}

@@ -223,8 +223,9 @@ func (r CoreRef) matches(line []byte, name string) bool {
 				m.Name != r.Machine || m.Local == nil || *m.Local != r.Local {
 				return false
 			}
-			// A program can change ticket or repository without changing ID.
-			if r.RepoKey != "" && (*a.Helper || a.RepoKey != r.RepoKey || a.Name != name) {
+			// A program can change ticket or gain a repository label without
+			// changing ID. Helpers have their own ID but no card association.
+			if *a.Helper != r.Helper || !r.Helper && (a.RepoKey != r.RepoKey || a.Name != name) {
 				return false
 			}
 			found = true

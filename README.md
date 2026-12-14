@@ -801,6 +801,8 @@ On narrow screens, badges can shorten long machine names. Highlight a row in `A`
 
 For a Core terminal, LazyBoards rechecks the selected program’s ID, full address and any ticket and repository labels against a fresh Watch snapshot before asking Herdr Desktop to focus it. Desktop focus is optional and requires `herdr-app` on your `PATH`. For example, a confirmed remote selection runs `herdr-app do agent.focus --terminal box/t1`. If Desktop is unavailable or the selection can no longer be confirmed, the status bar shows the last known address. Opening or refreshing the list never runs a focus command.
 
+The selection follows a Core program when a new alert reorders the list. If the program disappears or its ticket or repository changes, `Enter` shows the last known address. Move the cursor or reopen the list to select another agent.
+
 | Key | Command | Action |
 |-----|---------|--------|
 | `esc` | `agent_list.close` | Cancel |

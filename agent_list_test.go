@@ -425,6 +425,12 @@ func TestCoreAgentsReconnect(t *testing.T) {
 	if v := b.View(); !strings.Contains(v, "? box/t1") || !strings.Contains(v, "stale") || strings.Contains(v, "! box/t1") {
 		t.Fatalf("lost connection still looks live: %s", v)
 	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: &cenciwatch.StateSnapshot{}})
+	for _, v := range []string{b.View(), b.statusBar.View(200, 0, 0)} {
+		if !strings.Contains(v, "Show last address") || strings.Contains(v, "Navigate") || strings.Contains(v, "Focus or show") {
+			t.Fatalf("missing selection has misleading actions: %s", v)
+		}
+	}
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	if v := b.View(); !strings.Contains(v, "! box/t1") || strings.Contains(v, "stale") || strings.Count(v, "box/t1") != 1 {
 		t.Fatalf("reconnect failed: %s", v)
