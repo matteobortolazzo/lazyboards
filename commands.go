@@ -49,6 +49,22 @@ type herdrFocusMsg struct {
 	level   StatusLevel
 }
 
+func focusCoreAgentCmd(ref cenciwatch.CoreRef, name string) tea.Cmd {
+	return func() tea.Msg {
+		locator := "Herdr: " + sanitizeSingleLine(ref.Terminal)
+		if !ref.Current(name) {
+			return herdrFocusMsg{locator + " (unverified)", StatusWarning}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "herdr-app", "do", "agent.focus", "--terminal", ref.Terminal)
+		if err := cmd.Run(); err != nil {
+			return herdrFocusMsg{locator + " (Desktop focus unavailable)", StatusWarning}
+		}
+		return herdrFocusMsg{"Switched to " + ref.Terminal, StatusSuccess}
+	}
+}
+
 func focusHerdrAgentCmd(w cenciwatch.WindowState) tea.Cmd {
 	return func() tea.Msg {
 		if w.HerdrPaneID == "" {

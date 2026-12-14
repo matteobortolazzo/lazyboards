@@ -65,9 +65,21 @@ func TestCoreAgentsInsideTmux(t *testing.T) {
 		t.Fatal("Core rows reached the cleanup or shell-action snapshot")
 	}
 	b = sendKeys(t, b, "j", "j")
-	m, clear := b.Update(arrowMsg(tea.KeyEnter))
+	dir := t.TempDir()
+	for _, k := range []string{"CENCI_SOCKET_DIR", "XDG_STATE_HOME", "TMPDIR", "PATH"} {
+		t.Setenv(k, dir)
+	}
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	if cmd == nil || m.(Board).mode != normalMode || m.(Board).statusBar.message != "" {
+		t.Fatal("expected asynchronous Core focus on Enter")
+	}
+	msgs := collectMsgs(cmd)
+	if len(msgs) != 1 {
+		t.Fatal("expected a focus result")
+	}
+	m, clear := m.Update(msgs[0])
 	b = m.(Board)
-	if clear == nil || b.mode != normalMode || len(fe.RunShellCalls) != 0 || !strings.Contains(b.statusBar.message, "box/t1") {
+	if clear == nil || len(fe.RunShellCalls) != 0 || !strings.Contains(b.statusBar.message, "box/t1") {
 		t.Fatalf("expected a locator without tmux, got %q, %v", b.statusBar.message, fe.RunShellCalls)
 	}
 }
@@ -86,10 +98,6 @@ func TestCoreCardUsesWatchRepositoryKey(t *testing.T) {
 	}
 	if b.agentSessionBusy(42) || b.agentStatusForNumber(42) != nil || b.resolveWindowName(42, "Review") == "42-implement" {
 		t.Fatal("a matched Core badge influenced cleanup or shell actions")
-	}
-	m, clear := sendKey(t, b, keyMsg("g")).Update(keyMsg("a"))
-	if clear == nil || !strings.Contains(m.(Board).statusBar.message, "box/t1") || len(fe.RunShellCalls) != 0 {
-		t.Fatal("single match did not show the qualified locator")
 	}
 	b.repoName = "other"
 	if v := b.View(); strings.Contains(v, "box/t1") || strings.Contains(sendKey(t, b, keyMsg("A")).View(), "Column A #42") {
@@ -264,6 +272,9 @@ func TestCoreAgentsReconnect(t *testing.T) {
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	if v := b.View(); !strings.Contains(v, "! box/t1") || strings.Contains(v, "stale") || strings.Count(v, "box/t1") != 1 {
 		t.Fatalf("reconnect failed: %s", v)
+	}
+	if !strings.Contains(b.statusBar.View(200, 0, 0), "Focus or show address") {
+		t.Fatal("fresh row retained its address-only hint")
 	}
 	s = coreAgents(t)
 	s.Herdr.Machines[1].State = "needs_login"

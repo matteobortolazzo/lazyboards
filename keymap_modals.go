@@ -208,9 +208,12 @@ func (b Board) agentRowHints(rows []agentListEntry) []Hint {
 		if rows[i].machine != nil {
 			return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), agentListHintSpecs[:2])
 		}
-		if rows[i].window.Core != nil {
+		if core := rows[i].window.Core; core != nil {
 			specs := slices.Clone(agentListHintSpecs)
-			specs[2].desc = "Show address"
+			specs[2].desc = "Focus or show address"
+			if core.Stale {
+				specs[2].desc = "Show address"
+			}
 			return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), specs)
 		}
 	}

@@ -195,7 +195,7 @@ var (
 	coreToken   = regexp.MustCompile(`^[\pL\pN._+#-]{1,96}$`)
 	coreAddress = regexp.MustCompile(`^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$`)
 	coreAlias   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
-	coreRepoKey = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	coreDigest  = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 func displayToken(s string) string {
@@ -249,7 +249,7 @@ func (m HerdrMachine) terminalRow(group []HerdrAgent) (WindowState, bool) {
 	if !m.validTerminal(root.Terminal) {
 		ref.Terminal, ref.Stale = "unknown", true
 	}
-	if !ref.Stale && !root.Helper && coreRepoKey.MatchString(root.RepoKey) {
+	if !ref.Stale && !root.Helper && coreDigest.MatchString(root.RepoKey) {
 		ref.RepoKey = root.RepoKey
 	}
 	status := "unknown"

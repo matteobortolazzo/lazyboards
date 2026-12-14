@@ -2560,7 +2560,7 @@ func ticketNumberFromWindowName(name string) (int, bool) {
 // and switches the client to its session.
 func (b *Board) focusAgent(w cenciwatch.WindowState) tea.Cmd {
 	if w.Core != nil {
-		return b.statusBar.SetTimedMessage("Herdr: "+w.Core.Terminal, StatusInfo, statusMessageDuration)
+		return focusCoreAgentCmd(*w.Core, w.WindowName)
 	}
 	if b.herdrHost {
 		return focusHerdrAgentCmd(w)
