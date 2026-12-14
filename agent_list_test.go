@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +18,126 @@ import (
 	"github.com/matteobortolazzo/lazyboards/internal/provider"
 	"github.com/muesli/termenv"
 )
+
+// Captured from Watch with two Core v0.1.23 sessions joined over local pipes.
+const watchCoreCapture = `{"localModeSupport":true,"stageAgentSupport":true,"timestamp":"2026-12-14T10:36:23Z","windows":null,"summary":{"total":0,"idle":0,"running":0,"done":0,"stopped":0,"need_input":0,"failed":0,"escalated":0},"dispatch":{"enabled":false,"daemon_running":true,"pass_running":false,"last_dispatched":0,"last_skipped":0},"herdr":{"stale":false,"refreshed_at":"2026-12-14T10:36:23Z","total":2,"attention":1,"machines":[{"name":"local","local":true,"state":"connected","stale":false,"total":1,"attention":0,"agents":[{"id":"03a5a47a559a2a07b44c071097fa8a73","terminal":"t1","agent":"claude-code","name":"claude-code","status":"working","helper":false,"stale":false}]},{"name":"box","local":false,"state":"connected","stale":false,"total":1,"attention":1,"agents":[{"repo_key":"9878039a5961a553f8a3ead67c246caa","id":"3e927a5327577eb51ae75f98b6d5be44","terminal":"box/t1","agent":"codex","name":"42-implement","status":"working","helper":false,"stale":false},{"repo_key":"9878039a5961a553f8a3ead67c246caa","id":"6998f93020ca4033fa55257a5e110ae6","terminal":"box/t1","agent":"codex","name":"codex","status":"blocked","helper":true,"stale":false}]}]}}`
+
+func coreAgents(t *testing.T) *cenciwatch.StateSnapshot {
+	t.Helper()
+	var s cenciwatch.StateSnapshot
+	if err := json.Unmarshal([]byte(watchCoreCapture), &s); err != nil {
+		t.Fatal(err)
+	}
+	return &s
+}
+
+func watchUpdate(t *testing.T, b Board, msg tea.Msg) Board {
+	t.Helper()
+	m, cmd := b.Update(msg)
+	if cmd == nil {
+		t.Fatalf("%T did not resume watching or schedule a retry", msg)
+	}
+	return m.(Board)
+}
+
+func TestCoreAgentsInsideTmux(t *testing.T) {
+	fe := &action.FakeExecutor{}
+	b := newAgentListBoard(t, fe, nil)
+	b.tmuxSession = "dev"
+	s := coreAgents(t)
+	s.Windows = threeWindows()[1:]
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKey(t, b, keyMsg("A"))
+	view := b.View()
+	for _, want := range []string{"dev:5", "▶ t1", "! box/t1", "42-implement", "+1 helper"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("missing %q in %s", want, view)
+		}
+	}
+	running, input, done, failed, stopped, idle := b.agentCounts()
+	if running != 1 || input != 1 || idle != 1 || done+failed+stopped != 0 || strings.Contains(view, "scratch") {
+		t.Fatalf("wrong session or duplicate helper in %s", view)
+	}
+	if b.agentSessionBusy(42) || b.resolveWindowName(42, "Review") == "42-implement" || len(s.Windows) != 2 {
+		t.Fatal("Core rows reached the cleanup or shell-action snapshot")
+	}
+	b = sendKeys(t, b, "j", "j")
+	b = sendKey(t, b, arrowMsg(tea.KeyEnter))
+	if len(fe.RunShellCalls) != 0 || !strings.Contains(b.statusBar.message, "box/t1") {
+		t.Fatalf("expected a locator without tmux, got %q, %v", b.statusBar.message, fe.RunShellCalls)
+	}
+}
+
+func TestCoreAgentsAlongsideNativeWorkspace(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, []cenciwatch.WindowState{{HerdrPaneID: "ws:p2", WindowName: "native"}})
+	b.herdrHost, b.herdrWatcher = true, &cenciwatch.FakeWatcher{}
+	s := coreAgents(t)
+	s.Windows = threeWindows()
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKeys(t, b, "A", "k")
+	if v := b.View(); !strings.Contains(v, "ws:p2") || !strings.Contains(v, "box/t1") || strings.Contains(v, "scratch") || b.agentList.cursor != 2 {
+		t.Fatal(v)
+	}
+	b = watchUpdate(t, b, herdrSnapshotMsg{err: errors.New("offline")})
+	if b.agentList.cursor != 1 || !strings.Contains(b.View(), "box/t1") || strings.Contains(b.View(), "native") {
+		t.Fatalf("workspace outage displaced Core: %s", b.View())
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: &cenciwatch.StateSnapshot{}})
+	if b.agentList.cursor != 0 || !strings.Contains(b.View(), "Herdr agents unavailable") || strings.Contains(b.statusBar.View(200, 0, 0), "Go to window") {
+		t.Fatalf("legacy snapshot left stale selection or hints: %s", b.View())
+	}
+}
+
+func TestCoreMachinesWithoutVisibleRows(t *testing.T) {
+	fe := &action.FakeExecutor{}
+	b := newAgentListBoard(t, fe, nil)
+	b.Width, b.Height = 45, 16
+	s := coreAgents(t)
+	s.Herdr.Truncated = true
+	s.Herdr.Machines[0].Agents, s.Herdr.Machines[1].Agents = nil, nil
+	s.Herdr.Machines = append(s.Herdr.Machines, cenciwatch.HerdrMachine{Name: "private/path", State: "unreachable"})
+	for i := range 12 {
+		s.Herdr.Machines = append(s.Herdr.Machines, cenciwatch.HerdrMachine{Name: fmt.Sprintf("peer-%d", i), State: "needs_update"})
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKey(t, b, keyMsg("A"))
+	if v := b.View(); !strings.Contains(v, "box") || !strings.Contains(v, "omitted") || strings.Contains(v, "private/path") || !strings.Contains(v, "unknown offline") {
+		t.Fatal(v)
+	}
+	b = sendKey(t, b, keyMsg("k"))
+	if v := b.View(); !strings.Contains(v, "peer-11 update required") || strings.Contains(v, "Go to window") || lipgloss.Height(v) > b.Height {
+		t.Fatal(v)
+	}
+	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
+	if cmd != nil || m.(Board).mode != agentListMode || len(fe.RunShellCalls) != 0 {
+		t.Fatal("machine information became a focus target")
+	}
+}
+
+func TestCoreAgentsReconnect(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	s := coreAgents(t)
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKeys(t, b, "A", "j")
+	b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("lost")})
+	if v := b.View(); !strings.Contains(v, "? box/t1") || !strings.Contains(v, "stale") || strings.Contains(v, "! box/t1") {
+		t.Fatalf("lost connection still looks live: %s", v)
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	if v := b.View(); !strings.Contains(v, "! box/t1") || strings.Contains(v, "stale") || strings.Count(v, "box/t1") != 1 {
+		t.Fatalf("reconnect failed: %s", v)
+	}
+	s = coreAgents(t)
+	s.Herdr.Machines[1].State = "needs_login"
+	s.Herdr.Machines = append(s.Herdr.Machines, cenciwatch.HerdrMachine{Name: "other", State: "unreachable"})
+	s.Herdr.Truncated = true
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	for _, want := range []string{"? box/t1", "login required", "other offline", "truncated"} {
+		if !strings.Contains(b.View(), want) {
+			t.Errorf("missing %q in %s", want, b.View())
+		}
+	}
+}
 
 // newAgentListBoard builds a loaded board (one column "Column A" with cards
 // #42 and #7), a wired FakeExecutor, an active watcher, and the given agent

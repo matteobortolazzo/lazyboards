@@ -198,6 +198,17 @@ var agentListEmptyHintSpecs = []hintSpec{
 	{desc: "Cancel", commands: []keymap.CommandID{keymap.CommandAgentListClose}},
 }
 
+// Machine-only rows can be scrolled to, but have no focus target.
+func (b Board) agentRowHints(rows []agentListEntry) []Hint {
+	if len(rows) == 0 {
+		return b.agentListEmptyHints()
+	}
+	if b.agentList.cursor < len(rows) && rows[b.agentList.cursor].machine != nil {
+		return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), agentListHintSpecs[:2])
+	}
+	return b.agentListHints()
+}
+
 // agentListHints derives the agents list modal's loaded-state status-bar
 // hints from the active keymap.
 func (b Board) agentListHints() []Hint {

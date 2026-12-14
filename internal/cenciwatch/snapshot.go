@@ -46,6 +46,9 @@ type HerdrMachine struct {
 	Agents    []HerdrAgent `json:"agents"`
 }
 
+// DisplayName also sanitizes machines with no terminal rows.
+func (m HerdrMachine) DisplayName() string { return displayToken(m.Name) }
+
 type HerdrAgent struct {
 	ID       string `json:"id"`
 	Terminal string `json:"terminal"`
@@ -223,7 +226,7 @@ func (m HerdrMachine) terminalRow(group []HerdrAgent) (WindowState, bool) {
 	// Helpers can precede their parent. Retain the parent identity even
 	// when a helper supplies the strongest attention signal.
 	root := group[0]
-	ref := &CoreRef{Machine: displayToken(m.Name), Local: m.Local}
+	ref := &CoreRef{Machine: m.DisplayName(), Local: m.Local}
 	alert := ""
 	for _, a := range group {
 		if a.Helper {
