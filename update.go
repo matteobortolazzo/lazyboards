@@ -45,6 +45,10 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case herdrFocusMsg:
 		cmd := b.statusBar.SetTimedMessage(msg.message, msg.level, statusMessageDuration)
+		if msg.locator != "" {
+			b.statusBar.focusLocator = sanitizeSingleLine(msg.locator)
+			b.clampScrollOffset()
+		}
 		return b, cmd
 
 	case herdrSnapshotMsg:
@@ -390,6 +394,20 @@ func (b Board) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Any keypress dismisses the sticky update-available notice, without
 		// swallowing the key -- its own normal action still runs below.
 		b.statusBar.ClearStickyMessage()
+
+		// Dismiss a full-screen locator before accepting board actions.
+		// The active keymap still decides which binding quits.
+		if b.focusResultOnly() {
+			b.statusBar.ClearMessage()
+			b.cancelPendingInput()
+			mode := keymap.ModeNormal
+			if b.detailFocused {
+				mode = keymap.ModeDetail
+			}
+			result := b.keys.Lookup(mode, b.activeColumnTitle(), keymap.Sequence{keymap.Key(msg.String())})
+			cmd, _ := b.universalDispatch(result.Binding)
+			return b, cmd
+		}
 
 		switch b.mode {
 		case loadingMode, creatingMode:

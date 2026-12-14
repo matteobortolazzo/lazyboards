@@ -7,6 +7,9 @@ import (
 )
 
 func (b Board) handleMouseMsg(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if b.focusResultOnly() {
+		return b, nil
+	}
 	switch msg.Button {
 	case tea.MouseButtonWheelUp, tea.MouseButtonWheelDown:
 		return b.handleMouseWheel(msg)
@@ -341,12 +344,7 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 	if msg.Y >= startY+panelHeight {
 		return b, nil
 	}
-	available := panelHeight
 	currentY := startY
-	if col.ScrollOffset > 0 && panelHeight > 1 {
-		currentY++ // up-arrow indicator takes 1 row
-		available--
-	}
 
 	columnNames := make([]string, len(b.Columns))
 	for i, c := range b.Columns {
@@ -357,9 +355,12 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 	// arithmetic, including the down indicator's row). The blank rows between
 	// cards belong to no card, so a tap on one finds none.
 	heights := b.cardHeights(cards, leftContentWidth, columnNames)
-	end := b.visibleCardEnd(heights, col.ScrollOffset, available)
-	for i := col.ScrollOffset; i < end; i++ {
-		if i > col.ScrollOffset {
+	start, end, showUp := b.cardListWindow(heights, col.ScrollOffset, panelHeight)
+	if showUp {
+		currentY++
+	}
+	for i := start; i < end; i++ {
+		if i > start {
 			currentY += b.cardGap()
 		}
 		if msg.Y >= currentY && msg.Y < currentY+heights[i] {

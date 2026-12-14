@@ -12,6 +12,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/matteobortolazzo/lazyboards/internal/action"
 	"github.com/matteobortolazzo/lazyboards/internal/cenciwatch"
 	"github.com/matteobortolazzo/lazyboards/internal/keymap"
@@ -287,6 +288,127 @@ func TestCoreFocusLongMachineName(t *testing.T) {
 	for _, v := range []string{b.View(), sendKeys(t, b, "g", "a").View()} {
 		if !strings.Contains(v, "/t1") || !strings.Contains(v, "/t2") {
 			t.Errorf("focus targets became indistinguishable: %s", v)
+		}
+	}
+}
+
+func TestCorePickerDistinguishesLongMachineNames(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.Width, b.repoOwner, b.repoName, b.providerName = 44, "acme", "repo", "github"
+	s := coreAgents(t)
+	s.Herdr.Machines = s.Herdr.Machines[:1]
+	s.Herdr.Truncated = true
+	for i, letter := range []string{"x", "y"} {
+		m := coreAgents(t).Herdr.Machines[1]
+		m.Name = strings.Repeat("a", 16) + letter + strings.Repeat("b", 15)
+		for j := range m.Agents {
+			m.Agents[j].ID = strings.Repeat(fmt.Sprint(2*i+j+1), 32)
+			m.Agents[j].Terminal = m.Name + "/t1"
+		}
+		s.Herdr.Machines = append(s.Herdr.Machines, m)
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	first, last := s.Herdr.Machines[1].Name+"/t1", s.Herdr.Machines[2].Name+"/t1"
+	for _, picker := range []Board{sendKeys(t, b, "g", "a"), sendKeys(t, b, "A", "j")} {
+		if v := picker.View(); !strings.Contains(v, first) || !strings.Contains(v, last) {
+			t.Errorf("picker lost the distinguishing part of each address: %s", v)
+		}
+		for _, size := range [][2]int{{32, 10}, {22, 12}, {20, 6}, {20, 4}, {20, 3}} {
+			small := sendKey(t, picker, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			for _, want := range []string{first, last} {
+				v := ansi.Strip(small.View())
+				if !strings.Contains(strings.Join(strings.Fields(v), ""), "!"+want) ||
+					lipgloss.Width(v) > small.Width || lipgloss.Height(v) > small.Height {
+					t.Errorf("at %v missing full selection %q within bounds: %s", size, want, v)
+				}
+				small = sendKey(t, small, keyMsg("j"))
+			}
+		}
+	}
+	s.Herdr.Machines[2].State = "needs_login"
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKey(t, b, tea.WindowSizeMsg{Width: 32, Height: 20})
+	if v := sendKeys(t, b, "A", "k").View(); !strings.Contains(v, "login required") {
+		t.Errorf("lost remote state after wrapping a long address: %s", v)
+	}
+}
+
+func TestCoreLocatorAfterFocusOnNarrowBoard(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.mouseEnabled = true
+	s := coreAgents(t)
+	m := &s.Herdr.Machines[1]
+	m.Name, m.Stale = strings.Repeat("a", 32), true
+	address := m.Name + "/t1"
+	for j := range m.Agents {
+		m.Agents[j].Terminal = address
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKeys(t, b, "A", "k")
+	b, cmd := updateBoard(t, b, arrowMsg(tea.KeyEnter))
+	msgs := collectMsgs(cmd)
+	if len(msgs) != 1 {
+		t.Fatal("expected a locator result")
+	}
+	b, clear := updateBoard(t, b, msgs[0])
+	if clear == nil {
+		t.Fatal("missing focus message timer")
+	}
+	for _, w := range []int{120, 44, 20} {
+		b = sendKey(t, b, tea.WindowSizeMsg{Width: w, Height: 18})
+		v := ansi.Strip(b.View())
+		if !strings.Contains(strings.Join(strings.Fields(v), ""), address) || !strings.Contains(v, "unverified") || !strings.Contains(v, "▶1") ||
+			lipgloss.Width(v) > b.Width || lipgloss.Height(v) > b.Height {
+			t.Errorf("last known locator does not fit %d columns: %s", w, v)
+		}
+	}
+	cleared, next := updateBoard(t, b, clearStatusMsg{})
+	if next != nil || strings.Contains(cleared.View(), address) || strings.Contains(cleared.View(), "unverified") {
+		t.Fatal("address remained after the focus message expired")
+	}
+	for _, state := range []Board{b, cleared} {
+		lines := viewLines(state)
+		if !strings.HasPrefix(lines[len(lines)-1], "[Menu]") {
+			t.Fatalf("lost compact action bar: %v", lines)
+		}
+		if tapped := sendKey(t, state, tapMsg(1, len(lines)-1)); tapped.mode != actionMenuMode {
+			t.Fatal("tap on the visible Menu button hit the wrong row")
+		}
+	}
+	for _, size := range [][2]int{{20, 3}, {20, 4}, {20, 5}, {80, 3}, {80, 6}} {
+		tiny := sendKey(t, b, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		if v := ansi.Strip(tiny.View()); !strings.Contains(strings.Join(strings.Fields(v), ""), address) || lipgloss.Height(v) > tiny.Height {
+			t.Errorf("lost locator on a %v screen: %s", size, v)
+		}
+		if tapped := sendKey(t, tiny, tapMsg(2, 1)); tapped.detailFocused {
+			t.Fatal("tap on a focus result opened a hidden card")
+		}
+		tiny = boardWithOverrideKeymap(t, tiny, map[keymap.Mode]keymap.Table{
+			keymap.ModeNormal: {"ctrl+q": keymap.CommandBinding(keymap.CommandQuit)},
+		}, nil)
+		_, quit := tiny.Update(quitDispatchKey())
+		assertQuitCmd(t, keymap.ModeNormal, quit)
+		for _, key := range []string{"j", "d", "g"} {
+			dismissed, action := updateBoard(t, tiny, keyMsg(key))
+			if action != nil || dismissed.mode != normalMode || dismissed.selectedCard().Number != 42 ||
+				dismissed.pendingSeq != "" || strings.Contains(dismissed.View(), "unverified") {
+				t.Fatalf("key %q failed to dismiss the result safely: %s", key, dismissed.View())
+			}
+		}
+	}
+	for _, msg := range []tea.Msg{clearStatusMsg{}, herdrFocusMsg{message: "Switched to t1", level: StatusSuccess}} {
+		scrolled := sendKey(t, newTouchBoard(t, numberedCards(5), 44, 8, true), keyMsg("k"))
+		scrolled, clear := updateBoard(t, scrolled, msgs[0])
+		if clear == nil || !strings.Contains(scrolled.View(), "#5 Task 5") {
+			t.Fatal("the focus result hid the current card")
+		}
+		restored, cmd := updateBoard(t, scrolled, msg)
+		_, expired := msg.(clearStatusMsg)
+		if (cmd == nil) != expired || !strings.Contains(viewLines(restored)[2], "#2 Task 2") {
+			t.Fatalf("card rows did not return after %T: %s", msg, restored.View())
+		}
+		if tapped := sendKey(t, restored, tapMsg(3, 2)); !tapped.detailFocused || tapped.selectedCard().Number != 2 {
+			t.Errorf("tap on card 2 after %T opened card %d", msg, tapped.selectedCard().Number)
 		}
 	}
 }

@@ -1492,10 +1492,11 @@ func (b Board) compactRows() compactLayout {
 			rows.barH = 1
 		}
 	}
-	rows.bodyH = max(1, b.Height-3-rows.barH)
+	extra := b.extraStatusRows(b.Width)
+	rows.bodyH = max(1, b.Height-3-rows.barH-extra)
 	rows.statusY = rows.bodyY + rows.bodyH
 	if rows.barH > 0 {
-		rows.barY = rows.statusY + 1
+		rows.barY = rows.statusY + 1 + extra
 	}
 	return rows
 }
@@ -1514,7 +1515,7 @@ func (b Board) layoutDimensions() (panelHeight, leftContentWidth, rightContentWi
 	leftContentWidth = leftTotal - 2
 	rightTotal := innerWidth - leftTotal
 	rightContentWidth = rightTotal - 2
-	panelHeight = b.Height - 6
+	panelHeight = b.Height - 6 - b.extraStatusRows(innerWidth)
 	if panelHeight < 1 {
 		panelHeight = 1
 	}

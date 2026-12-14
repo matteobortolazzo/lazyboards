@@ -43,6 +43,7 @@ type clearStatusMsg struct{}
 type StatusBar struct {
 	hints          []Hint
 	message        string
+	focusLocator   string // full qualified address when the timed message cannot fit
 	level          StatusLevel
 	gitStatus      string
 	dispatchStatus string
@@ -95,6 +96,7 @@ func NewStatusBar(hints []Hint) StatusBar {
 // It returns a tea.Cmd that will send a clearStatusMsg after the duration.
 func (s *StatusBar) SetTimedMessage(msg string, level StatusLevel, duration time.Duration) tea.Cmd {
 	s.message = sanitizeSingleLine(msg)
+	s.focusLocator = ""
 	s.level = level
 	return tea.Tick(duration, func(time.Time) tea.Msg {
 		return clearStatusMsg{}
@@ -104,6 +106,7 @@ func (s *StatusBar) SetTimedMessage(msg string, level StatusLevel, duration time
 // ClearMessage removes the timed message and restores hints.
 func (s *StatusBar) ClearMessage() {
 	s.message = ""
+	s.focusLocator = ""
 	s.level = StatusInfo
 }
 
