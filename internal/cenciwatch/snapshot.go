@@ -1,5 +1,10 @@
 package cenciwatch
 
+import (
+	"regexp"
+	"strings"
+)
+
 // StateSnapshot is the top-level message the cenci-watch daemon broadcasts
 // over its unix socket, one NDJSON line per snapshot. The shape mirrors the
 // daemon's public, stdlib-only wire contract (cenci's
@@ -16,6 +21,40 @@ type StateSnapshot struct {
 	// Dispatch describes the fleet-wide dispatch loop's live state, if the
 	// daemon reports it (nil on pre-#219 daemons that predate the loop).
 	Dispatch *DispatchState `json:"dispatch,omitempty"`
+	// Herdr is a separate, read-only view. Windows and Summary remain local.
+	Herdr *HerdrView `json:"herdr,omitempty"`
+}
+
+// HerdrView mirrors watch/pkg/watch/herdr.go. Terminal addresses include
+// the machine alias on remote hosts (box/t3) and are bare locally (t3).
+type HerdrView struct {
+	Stale       bool           `json:"stale"`
+	RefreshedAt string         `json:"refreshed_at"`
+	Truncated   bool           `json:"truncated,omitempty"`
+	Total       int            `json:"total"`
+	Attention   int            `json:"attention"`
+	Machines    []HerdrMachine `json:"machines"`
+}
+
+type HerdrMachine struct {
+	Name      string       `json:"name"`
+	Local     bool         `json:"local"`
+	State     string       `json:"state"`
+	Stale     bool         `json:"stale"`
+	Total     int          `json:"total"`
+	Attention int          `json:"attention"`
+	Agents    []HerdrAgent `json:"agents"`
+}
+
+type HerdrAgent struct {
+	ID       string `json:"id"`
+	Terminal string `json:"terminal"`
+	Agent    string `json:"agent"`
+	Name     string `json:"name"`
+	RepoKey  string `json:"repo_key,omitempty"`
+	Status   string `json:"status"`
+	Helper   bool   `json:"helper"`
+	Stale    bool   `json:"stale"`
 }
 
 // DispatchState describes the fleet-wide dispatch loop's live state, as
@@ -45,6 +84,12 @@ type DispatchState struct {
 
 // WindowState describes a single tracked window.
 type WindowState struct {
+	// Core is only set on display rows, never by decoding a tmux window.
+	Core *CoreRef `json:"-"`
+	// A single paneless hook can match a fresh local Core terminal.
+	HerdrTerminal string `json:"herdr_terminal,omitempty"`
+	PaneID        string `json:"pane_id,omitempty"`
+	Association   string `json:"association,omitempty"`
 	// HerdrPaneID identifies a Herdr-sourced pane and is never read from cenci.
 	HerdrPaneID string `json:"-"`
 	// HerdrRepo is the detected GitHub origin of the agent’s checkout (owner/repo).
@@ -77,4 +122,130 @@ type StatusSummary struct {
 	Stopped   int `json:"stopped"`
 	NeedInput int `json:"need_input"`
 	Failed    int `json:"failed"`
+}
+
+// CoreRef is a read-only locator. Helpers contribute attention to the
+// terminal where they run, without inflating the number of sessions.
+type CoreRef struct {
+	ID, Terminal, Machine, RepoKey string
+	Local, Stale                   bool
+	Helpers                        int
+}
+
+// DisplayWindows keeps the original windows for cleanup and actions. For
+// display only, fold an unambiguous hook into its matching local terminal.
+func (s StateSnapshot) DisplayWindows() []WindowState {
+	if s.Herdr == nil {
+		return s.Windows
+	}
+	var rows []WindowState
+	roots := make(map[string]int)
+	for _, m := range s.Herdr.Machines {
+		m.Stale = m.Stale || s.Herdr.Stale || m.State != "connected"
+		groups := make(map[string][]HerdrAgent)
+		var order []string
+		for _, a := range m.Agents {
+			if groups[a.Terminal] == nil {
+				order = append(order, a.Terminal)
+			}
+			groups[a.Terminal] = append(groups[a.Terminal], a)
+		}
+		for _, addr := range order {
+			w, root := m.terminalRow(groups[addr])
+			if root && m.Local && !w.Core.Stale {
+				roots[addr] = len(rows)
+			}
+			rows = append(rows, w)
+		}
+	}
+
+	matches := make(map[string]int)
+	for _, w := range s.Windows {
+		if i, ok := roots[w.HerdrTerminal]; ok && matchesHook(w, rows[i].Agent) {
+			matches[w.HerdrTerminal]++
+		}
+	}
+	visible := make([]WindowState, 0, len(s.Windows)+len(rows))
+	for _, w := range s.Windows {
+		i, found := roots[w.HerdrTerminal]
+		if !found || matches[w.HerdrTerminal] != 1 || !matchesHook(w, rows[i].Agent) {
+			visible = append(visible, w)
+			continue
+		}
+		// Preserve a stronger hook signal while Core reports a quiet wrapper.
+		core := rows[i].Status
+		signal := w.Status == "running" || w.Status == "done" || w.Status == "stopped"
+		if (w.Status == "need-input" && core != "failed") ||
+			(signal && (core == "idle" || core == "unknown")) {
+			rows[i].Status = w.Status
+		}
+	}
+	return append(visible, rows...)
+}
+
+func matchesHook(w WindowState, agent string) bool {
+	return w.Session == "" && w.WindowIndex == "" && w.PaneID == "" && w.Association == "" &&
+		w.Agent != "unknown" && (w.Agent == agent || w.Agent == "claude" && agent == "claude-code")
+}
+
+var (
+	coreToken   = regexp.MustCompile(`^[\pL\pN._+#-]{1,96}$`)
+	coreAddress = regexp.MustCompile(`^t[1-9][0123456789bcdfghjkmnpqrstvwxyz]{0,12}$`)
+	coreAlias   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+	coreRepoKey = regexp.MustCompile(`^[0-9a-f]{32}$`)
+)
+
+func displayToken(s string) string {
+	if !coreToken.MatchString(s) {
+		return "unknown"
+	}
+	return s
+}
+
+func (m HerdrMachine) terminalRow(group []HerdrAgent) (WindowState, bool) {
+	// Helpers can precede their parent. Retain the parent identity even
+	// when a helper supplies the strongest attention signal.
+	root := group[0]
+	ref := &CoreRef{Machine: displayToken(m.Name), Local: m.Local}
+	alert := ""
+	for _, a := range group {
+		if a.Helper {
+			ref.Helpers++
+		} else {
+			root = a
+		}
+		if a.Stale {
+			continue
+		}
+		switch {
+		case a.Status == "failed":
+			alert = "failed"
+		case a.Status == "blocked" && alert == "":
+			alert = "need-input"
+		}
+	}
+	ref.ID, ref.Terminal, ref.Stale = displayToken(root.ID), root.Terminal, m.Stale || root.Stale
+	prefix := ""
+	if !m.Local {
+		prefix = ref.Machine + "/"
+	}
+	if id, ok := strings.CutPrefix(root.Terminal, prefix); !ok || !coreAddress.MatchString(id) ||
+		(!m.Local && (!coreAlias.MatchString(m.Name) || coreAddress.MatchString(m.Name))) {
+		ref.Terminal, ref.Stale = "unknown", true
+	}
+	if !root.Helper && coreRepoKey.MatchString(root.RepoKey) {
+		ref.RepoKey = root.RepoKey
+	}
+	status := "unknown"
+	if !ref.Stale {
+		switch {
+		case alert != "":
+			status = alert
+		case root.Status == "working":
+			status = "running"
+		case root.Status == "idle" || root.Status == "done":
+			status = root.Status
+		}
+	}
+	return WindowState{Core: ref, WindowName: displayToken(root.Name), Agent: displayToken(root.Agent), Status: status}, !root.Helper
 }

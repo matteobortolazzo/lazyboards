@@ -2,8 +2,137 @@ package cenciwatch
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
+
+func TestDisplayWindowsMixedCoreSnapshot(t *testing.T) {
+	// Cenci watch/pkg/watch/herdr_test.go wire format, with the same terminal
+	// number on two machines and a helper reported before its parent.
+	const snapshot = `{"windows":[
+		{"agent":"claude","status":"need-input","herdr_terminal":"t3"},
+		{"agent":"codex","status":"running","session":"work","window_index":"1","window_name":"7-test"}
+	],"summary":{"total":2},"herdr":{"machines":[
+		{"name":"local","local":true,"state":"connected","agents":[
+			{"id":"a","terminal":"t3","agent":"claude-code","name":"7-refine","status":"working"}
+		]},
+		{"name":"box","state":"connected","agents":[
+			{"id":"b","terminal":"box/t3","agent":"codex","name":"helper","status":"blocked","helper":true},
+			{"id":"c","terminal":"box/t3","agent":"codex","name":"42-refine","status":"idle","repo_key":"abcdef0123456789abcdef0123456789"}
+		]}
+	]}}`
+	var s StateSnapshot
+	if err := json.Unmarshal([]byte(snapshot), &s); err != nil {
+		t.Fatal(err)
+	}
+	want := []WindowState{
+		{Session: "work", WindowIndex: "1", WindowName: "7-test", Agent: "codex", Status: "running"},
+		{WindowName: "7-refine", Agent: "claude-code", Status: "need-input", Core: &CoreRef{ID: "a", Terminal: "t3", Machine: "local", Local: true}},
+		{WindowName: "42-refine", Agent: "codex", Status: "need-input", Core: &CoreRef{ID: "c", Terminal: "box/t3", Machine: "box", Helpers: 1, RepoKey: "abcdef0123456789abcdef0123456789"}},
+	}
+	if got := s.DisplayWindows(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("display rows = %+v, want %+v", got, want)
+	}
+	if len(s.Windows) != 2 || s.Summary.Total != 2 || s.Windows[0].HerdrTerminal != "t3" || s.Herdr.Machines[0].Agents[0].Status != "working" {
+		t.Fatalf("display modified daemon state: %+v", s)
+	}
+}
+
+func TestDisplayWindowsHookScope(t *testing.T) {
+	hook := WindowState{Agent: "codex", HerdrTerminal: "t3", Status: "running"}
+	for _, tt := range []struct {
+		name string
+		edit func(*WindowState, *HerdrMachine)
+	}{
+		{"different agent", func(w *WindowState, _ *HerdrMachine) { w.Agent = "claude" }},
+		{"tmux", func(w *WindowState, _ *HerdrMachine) { w.Session = "work" }},
+		{"pane", func(w *WindowState, _ *HerdrMachine) { w.PaneID = "%7" }},
+		{"unproven", func(w *WindowState, _ *HerdrMachine) { w.Association = "unproven" }},
+		{"helper only", func(_ *WindowState, m *HerdrMachine) { m.Agents[0].Helper = true }},
+		{"remote", func(_ *WindowState, m *HerdrMachine) { m.Local, m.Agents[0].Terminal = false, "box/t3" }},
+	} {
+		s := coreSnapshot("idle", hook)
+		tt.edit(&s.Windows[0], &s.Herdr.Machines[0])
+		if got := s.DisplayWindows(); len(got) != 2 || got[0] != s.Windows[0] {
+			t.Errorf("%s suppressed the local window: %+v", tt.name, got)
+		}
+	}
+	s := coreSnapshot("idle", hook, hook)
+	if got := s.DisplayWindows(); len(got) != 3 || got[2].Status != "idle" {
+		t.Errorf("shared hook hint was treated as unique: %+v", got)
+	}
+	s.Herdr = nil
+	if !reflect.DeepEqual(s.DisplayWindows(), s.Windows) {
+		t.Fatal("legacy snapshot changed")
+	}
+}
+
+func coreSnapshot(status string, windows ...WindowState) StateSnapshot {
+	a := HerdrAgent{ID: "a", Terminal: "t3", Agent: "codex", Name: "42-refine", Status: status}
+	m := HerdrMachine{Name: "box", State: "connected", Local: true, Agents: []HerdrAgent{a}}
+	return StateSnapshot{Windows: windows, Herdr: &HerdrView{Machines: []HerdrMachine{m}}}
+}
+
+func TestDisplayWindowsStatus(t *testing.T) {
+	for _, tt := range []struct{ root, helper, hook, want string }{
+		{"working", "", "done", "running"}, {"idle", "", "running", "running"},
+		{"idle", "", "done", "done"}, {"unknown", "", "stopped", "stopped"},
+		{"done", "", "running", "done"}, {"blocked", "", "done", "need-input"},
+		{"failed", "", "need-input", "failed"}, {"future", "", "idle", "unknown"},
+		{"working", "idle", "idle", "running"}, {"blocked", "failed", "idle", "failed"},
+	} {
+		s := coreSnapshot(tt.root, WindowState{Agent: "codex", HerdrTerminal: "t3", Status: tt.hook})
+		if tt.helper != "" {
+			m := &s.Herdr.Machines[0]
+			m.Agents = append(m.Agents, HerdrAgent{ID: "b", Terminal: "t3", Helper: true, Status: tt.helper})
+		}
+		if got := s.DisplayWindows(); len(got) != 1 || got[0].Status != tt.want {
+			t.Errorf("%+v: got %+v", tt, got)
+		}
+	}
+}
+
+func TestDisplayWindowsStaleOrInvalid(t *testing.T) {
+	for _, scope := range []string{"view", "machine", "disconnected", "agent", "invalid", "alias", "flag", "terminal"} {
+		s := coreSnapshot("blocked", WindowState{Agent: "codex", HerdrTerminal: "t3", Status: "running"})
+		m := &s.Herdr.Machines[0]
+		switch scope {
+		case "view":
+			s.Herdr.Stale = true
+		case "machine":
+			m.Stale = true
+		case "disconnected":
+			m.State = "unreachable"
+		case "agent":
+			m.Agents[0].Stale = true
+		case "invalid":
+			m.Agents[0].Terminal, m.Agents[0].Name = "box/t3", "42-\nforged"
+		case "alias":
+			m.Local, m.Name, m.Agents[0].Terminal = false, "bad\nname", "unknown/t3"
+		case "flag":
+			m.Local, m.Name, m.Agents[0].Terminal = false, "--peer", "--peer/t3"
+		case "terminal":
+			m.Agents[0].Terminal = "token"
+		}
+		got := s.DisplayWindows()
+		if len(got) != 2 || got[0] != s.Windows[0] || got[1].Status != "unknown" || got[1].Core == nil || !got[1].Core.Stale {
+			t.Fatalf("%s stale data treated as current: %+v", scope, got)
+		}
+		if scope == "invalid" && (got[1].Core.Terminal != "unknown" || got[1].WindowName != "unknown") {
+			t.Fatalf("untrusted locator reached display: %+v", got[1])
+		}
+	}
+}
+
+func TestDisplayWindowsNeverTreatsWireCoreAsUIReference(t *testing.T) {
+	var s StateSnapshot
+	if err := json.Unmarshal([]byte(`{"windows":[{"core":{"Terminal":"t3"}}],"herdr":{}}`), &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.DisplayWindows(); len(got) != 1 || got[0].Core != nil {
+		t.Errorf("wire window acquired a Core locator: %+v", got)
+	}
+}
 
 // TestStateSnapshot_DecodesDispatchFromDaemonWireFormat decodes a real
 // daemon-format NDJSON line carrying a "dispatch" object (per cenci's
