@@ -319,10 +319,8 @@ func (b Board) handleTabClick(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 // handleCardClick selects the card whose rendered rows cover msg.Y, and with
 // open also opens its detail (the compact layout, where selecting alone shows
-// nothing). startY is the panel's first content row. Only cards the list
-// renders in full are hittable: the walk stops where viewCardList does,
-// reserving the row of the "more below" indicator, so neither indicator row
-// maps to a card.
+// nothing). The first card can fill the panel when its badges overflow.
+// Only visible rows inside the panel are hittable.
 func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Model, tea.Cmd) {
 	if len(b.Columns) == 0 || b.ActiveTab >= len(b.Columns) {
 		return b, nil
@@ -340,9 +338,12 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 
 	// Account for scroll offset and up-arrow indicator.
 	panelHeight, leftContentWidth, _ := b.layoutDimensions()
+	if msg.Y >= startY+panelHeight {
+		return b, nil
+	}
 	available := panelHeight
 	currentY := startY
-	if col.ScrollOffset > 0 {
+	if col.ScrollOffset > 0 && panelHeight > 1 {
 		currentY++ // up-arrow indicator takes 1 row
 		available--
 	}
@@ -352,7 +353,7 @@ func (b Board) handleCardClick(msg tea.MouseMsg, startY int, open bool) (tea.Mod
 		columnNames[i] = c.Title
 	}
 
-	// Walk the cards viewCardList draws in full (visibleCardEnd is the shared
+	// Walk the cards viewCardList draws (visibleCardEnd is the shared
 	// arithmetic, including the down indicator's row). The blank rows between
 	// cards belong to no card, so a tap on one finds none.
 	heights := b.cardHeights(cards, leftContentWidth, columnNames)

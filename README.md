@@ -791,16 +791,16 @@ leaves the modal open, matching the filter picker's multi-select semantics.
 
 With `cenci: true` and a compatible cenci-watch daemon using the same account and Core session as Herdr Desktop, the list also includes Herdr terminals across all connected machines, even inside tmux. A local `t1` and a remote `box/t1` are separate terminals. Helpers share their terminal’s row and count. A blocked helper gives the row `!` and a failure takes priority with `✗`. Offline, login and stale indicators explain lost connections. Stale rows keep their last locator and lose their activity badge until Watch reconnects. A truncated snapshot marks the list as incomplete.
 
-Core observations never supply cleanup targets, shell-action variables, dispatch decisions or authorization.
+Core agents get a card badge and appear in `g a` only when their ticket number and repository key match this GitHub board. For example, `42-implement` from `acme/repo` cannot match #42 in another repository. The key is the first 16 bytes of SHA-256 of lowercase `owner/repo`, encoded as lowercase hex. Missing keys leave the agent visible in `A`. These observations never supply cleanup targets, shell-action variables, dispatch decisions or authorization.
 
 In a Herdr pane, lazyboards automatically reads agents in the pane’s workspace, including when `cenci: false`. Running lazyboards inside tmux nested in Herdr selects tmux. A Herdr agent links to card #42 when its working directory belongs to the board’s GitHub repository and its reported title is `42` or begins with `42-`, such as `42-refine`. Agents from other repositories and panes with no identifiable checkout still appear in `A`. An unknown status appears as `?` in the list and contributes no activity badge or count.
 
-Press `Enter` to focus a native pane or tmux window, or show a Core terminal’s full address. From a card, `g a` goes directly to a single match, opens a picker for several matches, or shows a message when there are none. Dispatch (`D`), tmux window actions, and the cenci cleanup guard continue to use their existing backends.
+Press `Enter` to focus a native pane or tmux window, or show a Core terminal’s full address. From a card, `g a` selects a single match directly, opens a picker for several matches, or shows a message when there are none.
 
 | Key | Command | Action |
 |-----|---------|--------|
 | `esc` | `agent_list.close` | Cancel |
-| `enter` | `agent_list.go_to_window` | Focus the selected pane or window |
+| `enter` | `agent_list.go_to_window` | Focus the selected agent or show its terminal address |
 | `j` / `down` (↓) | `agent_list.next` | Navigate |
 | `k` / `up` (↑) | `agent_list.prev` | Navigate |
 

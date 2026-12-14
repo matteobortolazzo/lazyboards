@@ -49,6 +49,9 @@ func TestCoreAgentsInsideTmux(t *testing.T) {
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	b = sendKey(t, b, keyMsg("A"))
 	view := b.View()
+	if strings.Contains(view, "claude-code  claud") {
+		t.Fatal("terminal repeated its client as a truncated label")
+	}
 	for _, want := range []string{"dev:5", "▶ t1", "! box/t1", "42-implement", "+1 helper"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("missing %q in %s", want, view)
@@ -62,9 +65,123 @@ func TestCoreAgentsInsideTmux(t *testing.T) {
 		t.Fatal("Core rows reached the cleanup or shell-action snapshot")
 	}
 	b = sendKeys(t, b, "j", "j")
-	b = sendKey(t, b, arrowMsg(tea.KeyEnter))
-	if len(fe.RunShellCalls) != 0 || !strings.Contains(b.statusBar.message, "box/t1") {
+	m, clear := b.Update(arrowMsg(tea.KeyEnter))
+	b = m.(Board)
+	if clear == nil || b.mode != normalMode || len(fe.RunShellCalls) != 0 || !strings.Contains(b.statusBar.message, "box/t1") {
 		t.Fatalf("expected a locator without tmux, got %q, %v", b.statusBar.message, fe.RunShellCalls)
+	}
+}
+
+func TestCoreCardUsesWatchRepositoryKey(t *testing.T) {
+	fe := &action.FakeExecutor{}
+	b := newAgentListBoard(t, fe, nil)
+	b.repoOwner, b.repoName, b.providerName = "ACME", "Repo", "github"
+	s := coreAgents(t)
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	if v := b.View(); !strings.Contains(v, "codex  !  box/t1") || strings.Contains(v, "42-implement") {
+		t.Fatalf("missing qualified helper alert on card: %s", v)
+	}
+	if v := sendKey(t, b, keyMsg("A")).View(); !strings.Contains(v, "Column A #42") {
+		t.Fatalf("modal missing card link: %s", v)
+	}
+	if b.agentSessionBusy(42) || b.agentStatusForNumber(42) != nil || b.resolveWindowName(42, "Review") == "42-implement" {
+		t.Fatal("a matched Core badge influenced cleanup or shell actions")
+	}
+	m, clear := sendKey(t, b, keyMsg("g")).Update(keyMsg("a"))
+	if clear == nil || !strings.Contains(m.(Board).statusBar.message, "box/t1") || len(fe.RunShellCalls) != 0 {
+		t.Fatal("single match did not show the qualified locator")
+	}
+	b.repoName = "other"
+	if v := b.View(); strings.Contains(v, "box/t1") || strings.Contains(sendKey(t, b, keyMsg("A")).View(), "Column A #42") {
+		t.Fatal("same ticket number on a different board acquired a badge or link")
+	}
+	b.repoName = "repo"
+	for _, invalid := range []string{"missing repo", "other ticket", "non-GitHub", "stale", "disconnected"} {
+		b.providerName = "github"
+		s = coreAgents(t)
+		root := &s.Herdr.Machines[1].Agents[0]
+		switch invalid {
+		case "missing repo":
+			root.RepoKey = ""
+		case "other ticket":
+			root.Name = "420-implement"
+		case "non-GitHub":
+			b.providerName = "other"
+		case "stale":
+			root.Stale = true
+		}
+		b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+		if invalid == "disconnected" {
+			b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("lost")})
+		}
+		if strings.Contains(b.View(), "box/t1") || !strings.Contains(sendKeys(t, b, "g", "a").statusBar.message, "No agent windows for #42") {
+			t.Errorf("%s matched the card", invalid)
+		}
+	}
+}
+
+func TestAgentRefreshKeepsSelectedCardVisible(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.repoOwner, b.repoName, b.providerName = "acme", "repo", "github"
+	b.Height = 8 // two title lines fit before the first card gains an agent badge
+	s := coreAgents(t)
+	s.Windows = threeWindows()[:1] // Two agents on #42 exceed the panel height.
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	h, w, _ := b.layoutDimensions()
+	if list := b.viewCardList(b.Columns[0], h, w, lipgloss.NewStyle()); !strings.Contains(list, "#42 Card A") || lipgloss.Height(list) > h {
+		t.Fatalf("first card hidden by badge and scroll indicator: %s", list)
+	}
+	for _, row := range []int{h - 1, h} {
+		m, cmd := b.handleCardClick(tea.MouseMsg{Y: row}, 0, true)
+		if cmd != nil || m.(Board).detailFocused != (row < h) {
+			t.Fatalf("incorrect hit test for row %d of a %d-line panel", row, h)
+		}
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: &cenciwatch.StateSnapshot{}})
+	b = sendKey(t, b, keyMsg("j"))
+	if b.selectedCard().Number != 7 || b.Columns[0].ScrollOffset != 0 {
+		t.Fatal("expected to start on the last visible card")
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: coreAgents(t)})
+	if b.Columns[0].ScrollOffset == 0 || !strings.Contains(b.View(), "#7 Card B") {
+		t.Fatalf("new badge displaced the selected card: %s", b.View())
+	}
+	b = sendKey(t, b, tea.WindowSizeMsg{Width: b.Width, Height: 7})
+	if list := b.viewCardList(b.Columns[0], 1, w, lipgloss.NewStyle()); !strings.Contains(list, "#7 Card B") || lipgloss.Height(list) != 1 {
+		t.Fatal(list)
+	}
+}
+
+func TestAgentRefreshAfterFilteredCardEdit(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.Height, b.searchQuery = 8, "Card"
+	b.Columns[0].Cards = append(b.Columns[0].Cards, Card{Number: 8, Title: "Card C"}, Card{Number: 9, Title: "Card D"})
+	b = sendKeys(t, b, "j", "j", "j")
+	m, clear := b.Update(cardUpdatedMsg{card: provider.Card{Number: 9, Title: "Other"}})
+	b = m.(Board)
+	if clear == nil || len(b.filteredCards()) != 3 {
+		t.Fatal("expected the edit to remove the last search result")
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: coreAgents(t)})
+	if b.selectedCard().Number != 8 || !strings.Contains(b.View(), "#8 Card C") {
+		t.Fatal(b.View())
+	}
+}
+
+func TestCoreAgentPicker(t *testing.T) {
+	fe := &action.FakeExecutor{}
+	b := newAgentListBoard(t, fe, nil)
+	b.repoOwner, b.repoName, b.providerName, b.tmuxSession = "acme", "repo", "github", "dev"
+	s := coreAgents(t)
+	s.Windows = threeWindows()
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKeys(t, b, "g", "a", "j")
+	if v := b.View(); b.mode != agentListMode || !strings.Contains(v, "dev:3") || !strings.Contains(v, "box/t1") || strings.Contains(v, "dev:5") || len(fe.RunShellCalls) != 0 {
+		t.Fatal(v)
+	}
+	b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("lost")})
+	if b.agentList.cursor != 0 || strings.Contains(b.View(), "box/t1") || !strings.Contains(b.View(), "dev:3") {
+		t.Fatalf("picker did not drop the stale match: %s", b.View())
 	}
 }
 
@@ -114,12 +231,33 @@ func TestCoreMachinesWithoutVisibleRows(t *testing.T) {
 	}
 }
 
+func TestCoreAgentListFitsSmallScreens(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	s := coreAgents(t)
+	s.Windows = threeWindows()
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKeys(t, b, "A", "k")
+	for _, size := range [][2]int{{20, 6}, {45, 10}, {80, 11}} {
+		b = sendKey(t, b, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("offline")})
+		for _, want := range []string{"? box/t1", "! box/t1"} {
+			if v := b.View(); !strings.Contains(v, want) || lipgloss.Width(v) > b.Width || lipgloss.Height(v) > b.Height {
+				t.Errorf("at %v want %q within bounds: %s", size, want, v)
+			}
+			b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+		}
+	}
+}
+
 func TestCoreAgentsReconnect(t *testing.T) {
 	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
 	s := coreAgents(t)
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	b = sendKeys(t, b, "A", "j")
 	b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("lost")})
+	if hints := b.statusBar.View(200, 0, 0); strings.Contains(hints, "Go to window") || !strings.Contains(hints, "Show address") {
+		t.Fatal(hints)
+	}
 	if v := b.View(); !strings.Contains(v, "? box/t1") || !strings.Contains(v, "stale") || strings.Contains(v, "! box/t1") {
 		t.Fatalf("lost connection still looks live: %s", v)
 	}

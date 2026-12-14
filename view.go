@@ -1153,6 +1153,9 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 		if badge == "" {
 			continue
 		}
+		if w.Core != nil {
+			badge = truncateCell(badge+"  "+w.Core.Terminal, contentWidth-indentWidth)
+		}
 		lines = append(lines, indent+agentBadgeStyle(w.Status).Render(badge))
 	}
 	for _, pr := range card.LinkedPRs {
@@ -1257,6 +1260,11 @@ func (b Board) visibleCardEnd(heights []int, start, available int) int {
 			reserve = 1
 		}
 		if used+need > available-reserve {
+			// A tall stack of agent badges can exceed the viewport. Show
+			// the first card's title and as many rows as the panel holds.
+			if end == start && available > 0 {
+				return start + 1
+			}
 			break
 		}
 		used += need
@@ -1297,6 +1305,7 @@ func (b *Board) clampScrollOffset() {
 		cards = b.filteredCards()
 	}
 	totalCards := len(cards)
+	col.Cursor = clampCursorToLength(col.Cursor, totalCards)
 	if totalCards == 0 {
 		col.ScrollOffset = 0
 		return
@@ -1329,7 +1338,7 @@ func (b *Board) clampScrollOffset() {
 	for iter := 0; iter < 3; iter++ {
 		// Count lines visible from ScrollOffset.
 		available := panelHeight
-		if col.ScrollOffset > 0 {
+		if col.ScrollOffset > 0 && panelHeight > 1 {
 			available-- // up indicator
 		}
 
@@ -1489,6 +1498,11 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 			}
 		}
 		for _, line := range allCards[j].lines {
+			// A wide glyph on the last visible line must not wrap into
+			// the next panel or status row.
+			if len(leftLines)+1 == panelHeight {
+				line = truncateCell(line, contentWidth)
+			}
 			leftLines = append(leftLines, selectedRowStyle(line, allCards[j].selected))
 		}
 	}
@@ -1500,7 +1514,7 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 		}
 	} else {
 		// Need scrolling -- determine which cards are visible.
-		showUp := col.ScrollOffset > 0
+		showUp := col.ScrollOffset > 0 && panelHeight > 1
 
 		// Available lines for card content.
 		available := panelHeight
@@ -1520,9 +1534,10 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 		for j := col.ScrollOffset; j < endIdx; j++ {
 			appendCard(j, j == col.ScrollOffset)
 		}
-		if showDown {
+		if showDown && len(leftLines) < panelHeight {
 			leftLines = append(leftLines, "\u25bc")
 		}
+		leftLines = leftLines[:min(len(leftLines), panelHeight)]
 	}
 
 	leftContent := strings.Join(leftLines, "\n")
@@ -2693,18 +2708,27 @@ func (b Board) viewAgentListModal() string {
 			}
 		}
 	}
+	// On small screens leave the border and spacers out so a selected
+	// terminal, a connection warning and the active hints can coexist.
+	width, room := modalContentWidth(modalWidth), b.Height-8
+	plain := b.Width < modalMinWidth+2 || b.Height < 12
+	if plain {
+		width, room = b.Width, b.Height-2
+		lines = []string{truncateCell(title, width)}
+	}
+	if len(notes) > 0 {
+		room--
+		if !plain {
+			room--
+		}
+	}
 	if len(entries) == 0 {
-		lines = append(lines, b.emptyAgentMessage(0))
+		lines = append(lines, truncateCell(b.emptyAgentMessage(0), width))
 	} else {
-		noteLines := 0
-		if len(notes) > 0 {
-			noteLines = 2
+		start, end, showUp, showDown := scrollWindow(b.agentList.cursor, len(entries), max(1, room))
+		if room < 2 {
+			showUp, showDown = false, false
 		}
-		maxRowLines := b.Height - 8 - noteLines
-		if maxRowLines < 1 {
-			maxRowLines = 1
-		}
-		start, end, showUp, showDown := scrollWindow(b.agentList.cursor, len(entries), maxRowLines)
 		if showUp {
 			lines = append(lines, helpStyle.Render("▲"))
 		}
@@ -2719,7 +2743,7 @@ func (b Board) viewAgentListModal() string {
 					}
 				}
 				row := "  · " + m.DisplayName() + " " + state
-				lines = append(lines, selectedRowStyle(truncateCell(row, modalContentWidth(modalWidth)), i == b.agentList.cursor))
+				lines = append(lines, selectedRowStyle(truncateCell(row, width), i == b.agentList.cursor))
 				continue
 			}
 			symbol := agentStatusSymbol(entry.window.Status)
@@ -2747,13 +2771,13 @@ func (b Board) viewAgentListModal() string {
 			} else if ref := agentWindowRef(entry.window); ref != "" {
 				display = fmt.Sprintf("  %s %s  %s", symbol, truncateCell(sanitizeSingleLine(ref), 16), truncateCell(sanitizeSingleLine(entry.window.WindowName), 24))
 			}
-			if entry.window.Agent != "" {
+			if entry.window.Agent != "" && (core == nil || entry.window.Agent != entry.window.WindowName) {
 				display += "  " + truncateCell(sanitizeSingleLine(entry.window.Agent), agentBadgeKindWidth)
 			}
 			if entry.cardNumber != 0 {
 				display += fmt.Sprintf("  —  %s #%d", sanitizeSingleLine(entry.columnTitle), entry.cardNumber)
 			}
-			display = truncateCell(display, modalContentWidth(modalWidth))
+			display = truncateCell(display, width)
 			display = selectedRowStyle(display, i == b.agentList.cursor)
 			lines = append(lines, display)
 		}
@@ -2762,13 +2786,18 @@ func (b Board) viewAgentListModal() string {
 		}
 	}
 	if len(notes) > 0 {
-		lines = append(lines, "")
-		lines = append(lines, truncateCell(strings.Join(notes, " · "), modalContentWidth(modalWidth)))
+		if !plain {
+			lines = append(lines, "")
+		}
+		lines = append(lines, truncateCell(strings.Join(notes, " · "), width))
 	}
 
-	lines = append(lines, "")
 	agentListStatusBar := NewStatusBar(b.agentRowHints(entries))
-	lines = append(lines, agentListStatusBar.View(modalContentWidth(modalWidth), 0, 0))
+	if plain {
+		lines = append(lines, truncateCell(agentListStatusBar.View(width, 0, 0), width))
+		return strings.Join(lines, "\n")
+	}
+	lines = append(lines, "", agentListStatusBar.View(width, 0, 0))
 
 	modalContent := strings.Join(lines, "\n")
 	return b.renderModal(modalContent, modalWidth)

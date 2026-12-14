@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"hash/fnv"
 	"io"
 	"sort"
@@ -2447,8 +2449,8 @@ func (b Board) agentListEntries() []agentListEntry {
 	windows := b.sessionScopedWindows()
 	entries := make([]agentListEntry, 0, len(windows))
 	for _, w := range windows {
-		num, joined := b.agentCardNumber(w)
-		if b.agentList.cardNumber != 0 && (!joined || num != b.agentList.cardNumber) {
+		num, joined := b.agentCardNumber(w, b.agentList.cardNumber)
+		if b.agentList.cardNumber != 0 && !joined {
 			continue
 		}
 		entry := agentListEntry{window: w}
@@ -2470,15 +2472,11 @@ func (b Board) agentListEntries() []agentListEntry {
 	return entries
 }
 
-// cardAgentWindows returns every session-scoped window whose name joins to the
-// given ticket number, in snapshot order — the same join rule as
-// agentStatusForNumber, which returns only the single "best" window for the
-// card badge. Scoping matches agentListEntries so the s jump acts on exactly
-// the windows the agents modal would list.
+// Card badges and g a use the same display matches as the agents modal.
 func (b Board) cardAgentWindows(number int) []cenciwatch.WindowState {
 	var windows []cenciwatch.WindowState
 	for _, w := range b.sessionScopedWindows() {
-		if n, ok := b.agentCardNumber(w); ok && n == number {
+		if _, ok := b.agentCardNumber(w, number); ok {
 			windows = append(windows, w)
 		}
 	}
@@ -2518,15 +2516,25 @@ func (b Board) collectAgentWindows() []cenciwatch.WindowState {
 	return scoped
 }
 
-// A Core label by itself never establishes a ticket match.
-func (b Board) agentCardNumber(w cenciwatch.WindowState) (int, bool) {
-	if w.Core != nil {
+// Check the ticket first so rendering every card only hashes the repository
+// for matching numbers. A zero filter means the full Agents list.
+func (b Board) agentCardNumber(w cenciwatch.WindowState, filter int) (int, bool) {
+	n, ok := ticketNumberFromWindowName(w.WindowName)
+	if !ok || filter != 0 && n != filter {
 		return 0, false
 	}
-	if b.herdrHost && (b.repoOwner == "" || b.repoName == "" || !strings.EqualFold(w.HerdrRepo, b.repoOwner+"/"+b.repoName)) {
+	if core := w.Core; core != nil {
+		if core.Stale || core.RepoKey == "" || b.providerName != "github" || b.repoOwner == "" || b.repoName == "" {
+			return 0, false
+		}
+		sum := sha256.Sum256([]byte(strings.ToLower(b.repoOwner + "/" + b.repoName)))
+		if hex.EncodeToString(sum[:16]) != core.RepoKey {
+			return 0, false
+		}
+	} else if b.herdrHost && (b.repoOwner == "" || b.repoName == "" || !strings.EqualFold(w.HerdrRepo, b.repoOwner+"/"+b.repoName)) {
 		return 0, false
 	}
-	return ticketNumberFromWindowName(w.WindowName)
+	return n, true
 }
 
 // ticketNumberFromWindowName parses the ticket number a window name joins to:
