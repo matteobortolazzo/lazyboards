@@ -1153,6 +1153,9 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 		if badge == "" {
 			continue
 		}
+		if w.Core != nil {
+			badge = truncateCell(badge+"  "+w.Core.Terminal, contentWidth-indentWidth)
+		}
 		lines = append(lines, indent+agentBadgeStyle(w.Status).Render(badge))
 	}
 	for _, pr := range card.LinkedPRs {
@@ -1257,6 +1260,11 @@ func (b Board) visibleCardEnd(heights []int, start, available int) int {
 			reserve = 1
 		}
 		if used+need > available-reserve {
+			// A tall stack of agent badges can exceed the viewport. Show
+			// the first card's title and as many rows as the panel holds.
+			if end == start && available > 0 {
+				return start + 1
+			}
 			break
 		}
 		used += need
@@ -1297,6 +1305,7 @@ func (b *Board) clampScrollOffset() {
 		cards = b.filteredCards()
 	}
 	totalCards := len(cards)
+	col.Cursor = clampCursorToLength(col.Cursor, totalCards)
 	if totalCards == 0 {
 		col.ScrollOffset = 0
 		return
@@ -1329,7 +1338,7 @@ func (b *Board) clampScrollOffset() {
 	for iter := 0; iter < 3; iter++ {
 		// Count lines visible from ScrollOffset.
 		available := panelHeight
-		if col.ScrollOffset > 0 {
+		if col.ScrollOffset > 0 && panelHeight > 1 {
 			available-- // up indicator
 		}
 
@@ -1489,6 +1498,11 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 			}
 		}
 		for _, line := range allCards[j].lines {
+			// A wide glyph on the last visible line must not wrap into
+			// the next panel or status row.
+			if len(leftLines)+1 == panelHeight {
+				line = truncateCell(line, contentWidth)
+			}
 			leftLines = append(leftLines, selectedRowStyle(line, allCards[j].selected))
 		}
 	}
@@ -1500,7 +1514,7 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 		}
 	} else {
 		// Need scrolling -- determine which cards are visible.
-		showUp := col.ScrollOffset > 0
+		showUp := col.ScrollOffset > 0 && panelHeight > 1
 
 		// Available lines for card content.
 		available := panelHeight
@@ -1520,9 +1534,10 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 		for j := col.ScrollOffset; j < endIdx; j++ {
 			appendCard(j, j == col.ScrollOffset)
 		}
-		if showDown {
+		if showDown && len(leftLines) < panelHeight {
 			leftLines = append(leftLines, "\u25bc")
 		}
+		leftLines = leftLines[:min(len(leftLines), panelHeight)]
 	}
 
 	leftContent := strings.Join(leftLines, "\n")

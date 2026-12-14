@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -203,8 +204,15 @@ func (b Board) agentRowHints(rows []agentListEntry) []Hint {
 	if len(rows) == 0 {
 		return b.agentListEmptyHints()
 	}
-	if b.agentList.cursor < len(rows) && rows[b.agentList.cursor].machine != nil {
-		return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), agentListHintSpecs[:2])
+	if i := b.agentList.cursor; i >= 0 && i < len(rows) {
+		if rows[i].machine != nil {
+			return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), agentListHintSpecs[:2])
+		}
+		if rows[i].window.Core != nil {
+			specs := slices.Clone(agentListHintSpecs)
+			specs[2].desc = "Show address"
+			return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), specs)
+		}
 	}
 	return b.agentListHints()
 }
