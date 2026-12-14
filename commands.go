@@ -47,28 +47,29 @@ func subscribeCenciWatchCmd(w cenciwatch.Watcher) tea.Cmd {
 type herdrFocusMsg struct {
 	message string
 	level   StatusLevel
+	locator string
 }
 
 func focusCoreAgentCmd(ref cenciwatch.CoreRef, name string) tea.Cmd {
 	return func() tea.Msg {
 		locator := "Herdr: " + sanitizeSingleLine(ref.Terminal)
 		if !ref.Current(name) {
-			return herdrFocusMsg{locator + " (unverified)", StatusWarning}
+			return herdrFocusMsg{message: locator + " (unverified)", level: StatusWarning, locator: ref.Terminal}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, "herdr-app", "do", "agent.focus", "--terminal", ref.Terminal)
 		if err := cmd.Run(); err != nil {
-			return herdrFocusMsg{locator + " (Desktop focus unavailable)", StatusWarning}
+			return herdrFocusMsg{message: locator + " (Desktop focus unavailable)", level: StatusWarning, locator: ref.Terminal}
 		}
-		return herdrFocusMsg{"Switched to " + ref.Terminal, StatusSuccess}
+		return herdrFocusMsg{message: "Switched to " + ref.Terminal, level: StatusSuccess, locator: ref.Terminal}
 	}
 }
 
 func focusHerdrAgentCmd(w cenciwatch.WindowState) tea.Cmd {
 	return func() tea.Msg {
 		if w.HerdrPaneID == "" {
-			return herdrFocusMsg{"Error: missing Herdr pane ID", StatusError}
+			return herdrFocusMsg{message: "Error: missing Herdr pane ID", level: StatusError}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -76,12 +77,12 @@ func focusHerdrAgentCmd(w cenciwatch.WindowState) tea.Cmd {
 		cmd.WaitDelay = time.Second
 		output, err := cmd.CombinedOutput()
 		if ctx.Err() != nil {
-			return herdrFocusMsg{"Error: Herdr focus timed out", StatusError}
+			return herdrFocusMsg{message: "Error: Herdr focus timed out", level: StatusError}
 		}
 		if err != nil {
-			return herdrFocusMsg{"Error: " + cleanupErrorText(string(output), err), StatusError}
+			return herdrFocusMsg{message: "Error: " + cleanupErrorText(string(output), err), level: StatusError}
 		}
-		return herdrFocusMsg{"Switched to " + w.WindowName, StatusSuccess}
+		return herdrFocusMsg{message: "Switched to " + w.WindowName, level: StatusSuccess}
 	}
 }
 

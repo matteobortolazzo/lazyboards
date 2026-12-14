@@ -92,13 +92,7 @@ func (b Board) View() string {
 		}
 	}
 
-	// Help bar. Session-scoped agent counts (all six statuses) and the
-	// repo-wide open-PR total render as an always-visible prefix.
-	running, needInput, done, failed, stopped, idle := b.agentCounts()
-	statusBar := b.statusBar
-	statusBar.prGlyph = b.glyphs().linkedPR
-	statusBar.hideHints = b.compactBarShown()
-	helpBar := statusBar.View(innerWidth, running, needInput, b.prIndicatorCount(), done, failed, stopped, idle)
+	helpBar := b.boardStatus(innerWidth, b.compactBarShown())
 	if b.refreshing {
 		helpBar = b.spinner.View() + " Refreshing..."
 	}
@@ -167,6 +161,13 @@ func (b Board) View() string {
 		return b.viewDispatchModal()
 	}
 
+	if b.focusResultOnly() {
+		if lipgloss.Height(helpBar) > b.Height {
+			return renderLevelMessage("", ansi.Hardwrap(b.statusBar.focusLocator, b.Width, true), b.statusBar.level)
+		}
+		return helpBar
+	}
+
 	if b.compact() {
 		view := b.viewCompact(displayCol, helpBar)
 		if b.mode == actionMenuMode {
@@ -204,6 +205,40 @@ func (b Board) View() string {
 		return borderTitle + "\n" + lines[1]
 	}
 	return rendered
+}
+
+// The counts stay visible alongside a focus result, even if the address
+// takes a second line. Measure exactly the same text for mouse hit testing.
+func (b Board) boardStatus(width int, hideHints bool) string {
+	running, needInput, done, failed, stopped, idle := b.agentCounts()
+	bar := b.statusBar
+	bar.prGlyph, bar.hideHints = b.glyphs().linkedPR, hideHints
+	line := bar.View(width, running, needInput, b.prIndicatorCount(), done, failed, stopped, idle)
+	if bar.focusLocator != "" && width > 0 {
+		return ansi.Wrap(line, width, "")
+	}
+	return line
+}
+
+func (b Board) extraStatusRows(width int) int {
+	if b.statusBar.focusLocator == "" || b.refreshing || b.mode == labelConfirmMode || b.mode == closeConfirmMode {
+		return 0
+	}
+	// Timed messages replace hints. Asking about action buttons here would
+	// recurse into compactRows while it computes their position.
+	return lipgloss.Height(b.boardStatus(width, false)) - 1
+}
+
+// Keep the full address visible if the result and even one board row
+// cannot coexist. The hidden board has no mouse targets.
+func (b Board) focusResultOnly() bool {
+	if b.statusBar.focusLocator == "" || b.mode != normalMode || b.refreshing {
+		return false
+	}
+	if b.compact() {
+		return b.Height < 3+b.extraStatusRows(b.Width)
+	}
+	return b.Height < 8+b.extraStatusRows(b.Width-2)
 }
 
 // tabZone describes one column's rendered tab-bar label: its text (exactly
@@ -1274,6 +1309,21 @@ func (b Board) visibleCardEnd(heights []int, start, available int) int {
 	return end
 }
 
+// The list can grow back to its full height while a timed focus message
+// expires. Drawing and click handling must both disregard an obsolete offset.
+func (b Board) cardListWindow(heights []int, offset, height int) (start, end int, showUp bool) {
+	end = b.visibleCardEnd(heights, 0, height)
+	if offset <= 0 || end == len(heights) {
+		return 0, end, false
+	}
+	start = min(offset, len(heights)-1)
+	showUp = start > 0 && height > 1
+	if showUp {
+		height--
+	}
+	return start, b.visibleCardEnd(heights, start, height), showUp
+}
+
 // cardHeights is cardLineCount of every card.
 func (b Board) cardHeights(cards []Card, contentWidth int, columnNames []string) []int {
 	heights := make([]int, len(cards))
@@ -1491,24 +1541,19 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 		allCards = append(allCards, wrappedCard{lines: lines, selected: j == col.Cursor})
 	}
 
-	// Compute total line count for all cards, with the blank rows between them.
-	gap := b.cardGap()
 	heights := make([]int, len(allCards))
-	totalLines := 0
 	for i, wc := range allCards {
 		heights[i] = len(wc.lines)
-		totalLines += heights[i]
-	}
-	if len(allCards) > 1 {
-		totalLines += gap * (len(allCards) - 1)
 	}
 
-	// appendCard draws card j, preceded by its blank separator rows unless it is
-	// the first card drawn.
 	var leftLines []string
-	appendCard := func(j int, first bool) {
-		if !first {
-			for g := 0; g < gap; g++ {
+	start, end, showUp := b.cardListWindow(heights, col.ScrollOffset, panelHeight)
+	if showUp {
+		leftLines = append(leftLines, "▲")
+	}
+	for j := start; j < end; j++ {
+		if j > start {
+			for range b.cardGap() {
 				leftLines = append(leftLines, "")
 			}
 		}
@@ -1516,39 +1561,10 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 			leftLines = append(leftLines, selectedRowStyle(truncateCell(line, contentWidth), allCards[j].selected))
 		}
 	}
-
-	if totalLines <= panelHeight {
-		// All cards fit -- render everything.
-		for j := range allCards {
-			appendCard(j, j == 0)
-		}
-	} else {
-		// Need scrolling -- determine which cards are visible.
-		showUp := col.ScrollOffset > 0 && panelHeight > 1
-
-		// Available lines for card content.
-		available := panelHeight
-		if showUp {
-			available--
-		}
-
-		// Render cards starting from ScrollOffset, fitting within available lines
-		// (visibleCardEnd reserves the down indicator's row).
-		endIdx := b.visibleCardEnd(heights, col.ScrollOffset, available)
-
-		showDown := endIdx < len(allCards)
-
-		if showUp {
-			leftLines = append(leftLines, "\u25b2")
-		}
-		for j := col.ScrollOffset; j < endIdx; j++ {
-			appendCard(j, j == col.ScrollOffset)
-		}
-		if showDown && len(leftLines) < panelHeight {
-			leftLines = append(leftLines, "\u25bc")
-		}
-		leftLines = leftLines[:min(len(leftLines), panelHeight)]
+	if end < len(allCards) && len(leftLines) < panelHeight {
+		leftLines = append(leftLines, "▼")
 	}
+	leftLines = leftLines[:min(len(leftLines), panelHeight)]
 
 	leftContent := strings.Join(leftLines, "\n")
 	if searchLine != "" {
@@ -2731,6 +2747,12 @@ func (b Board) viewAgentListModal() string {
 	// terminal, a connection warning and the active hints can coexist.
 	width, room := modalContentWidth(modalWidth), b.Height-8
 	plain := b.Width < modalMinWidth+2 || b.Height < 12
+	for _, row := range entries {
+		if core := row.window.Core; core != nil && lipgloss.Width(core.Terminal)+2 > width {
+			plain = true // give the full address the border and padding cells
+			break
+		}
+	}
 	if plain {
 		width, room = b.Width, b.Height-2
 		lines = []string{truncateCell(title, width)}
@@ -2744,6 +2766,18 @@ func (b Board) viewAgentListModal() string {
 	if len(entries) == 0 {
 		lines = append(lines, truncateCell(b.emptyAgentMessage(0), width))
 	} else {
+		// Elision can hide the only difference between two machine names.
+		// Reserve continuation rows for the selection before scrolling.
+		var address []string
+		if i := b.agentList.cursor; i >= 0 && i < len(entries) && width > 2 {
+			if core := entries[i].window.Core; core != nil && lipgloss.Width(core.Terminal) > width-2 {
+				parts := strings.Split(ansi.Hardwrap(core.Terminal, width-2, true), "\n")
+				if len(parts) <= room || plain && len(parts) <= b.Height {
+					address = parts
+					room -= len(parts) - 1
+				}
+			}
+		}
 		start, end, showUp, showDown := scrollWindow(b.agentList.cursor, len(entries), max(1, room))
 		if room < 2 {
 			showUp, showDown = false, false
@@ -2777,7 +2811,24 @@ func (b Board) viewAgentListModal() string {
 			display := fmt.Sprintf("  %s %s", symbol, truncateCell(sanitizeSingleLine(entry.window.WindowName), 24))
 			if core != nil {
 				display = "  " + symbol + " "
-				display += fitLocator(core.Terminal, width-lipgloss.Width(display)-1)
+				if lipgloss.Width(display+core.Terminal) >= width {
+					display = symbol + " "
+				}
+				if i == b.agentList.cursor && len(address) > 0 {
+					for _, part := range address[:len(address)-1] {
+						lines = append(lines, selectedRowStyle(display+part, true))
+						display = "  "
+					}
+					display += address[len(address)-1]
+				} else if lipgloss.Width(display+core.Terminal) == width {
+					display += core.Terminal
+				} else {
+					display += fitLocator(core.Terminal, width-lipgloss.Width(display)-1)
+				}
+				if lipgloss.Width(display) == width {
+					lines = append(lines, selectedRowStyle(display, i == b.agentList.cursor))
+					continue
+				}
 				if core.Stale {
 					display += "  " + cmp.Or(offline[core.Terminal], "stale")
 				}
