@@ -190,7 +190,7 @@ func matchesHook(w WindowState, agent string) bool {
 
 var (
 	coreToken   = regexp.MustCompile(`^[\pL\pN._+#-]{1,96}$`)
-	coreAddress = regexp.MustCompile(`^t[1-9][0123456789bcdfghjkmnpqrstvwxyz]{0,12}$`)
+	coreAddress = regexp.MustCompile(`^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$`)
 	coreAlias   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
 	coreRepoKey = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
@@ -200,6 +200,23 @@ func displayToken(s string) string {
 		return "unknown"
 	}
 	return s
+}
+
+// Core v0.1.23 uses a u32 counter with ordered base-30 digits.
+// Aliases cannot be ID-shaped even when the counter would overflow.
+func (m HerdrMachine) validTerminal(address string) bool {
+	if m.Local {
+		if m.Name != "local" {
+			return false
+		}
+	} else {
+		alias, id, ok := strings.Cut(address, "/")
+		if !ok || alias != m.Name || !coreAlias.MatchString(alias) || coreAddress.MatchString(alias) {
+			return false
+		}
+		address = id
+	}
+	return coreAddress.MatchString(address) && (len(address) < 8 || len(address) == 8 && address <= "t6kf3jk5")
 }
 
 func (m HerdrMachine) terminalRow(group []HerdrAgent) (WindowState, bool) {
@@ -224,16 +241,12 @@ func (m HerdrMachine) terminalRow(group []HerdrAgent) (WindowState, bool) {
 			alert = "need-input"
 		}
 	}
-	ref.ID, ref.Terminal, ref.Stale = displayToken(root.ID), root.Terminal, m.Stale || root.Stale
-	prefix := ""
-	if !m.Local {
-		prefix = ref.Machine + "/"
-	}
-	if id, ok := strings.CutPrefix(root.Terminal, prefix); !ok || !coreAddress.MatchString(id) ||
-		(!m.Local && (!coreAlias.MatchString(m.Name) || coreAddress.MatchString(m.Name))) {
+	ref.ID, ref.Terminal = displayToken(root.ID), root.Terminal
+	ref.Stale = m.Stale || root.Stale || len(group)-ref.Helpers > 1
+	if !m.validTerminal(root.Terminal) {
 		ref.Terminal, ref.Stale = "unknown", true
 	}
-	if !root.Helper && coreRepoKey.MatchString(root.RepoKey) {
+	if !ref.Stale && !root.Helper && coreRepoKey.MatchString(root.RepoKey) {
 		ref.RepoKey = root.RepoKey
 	}
 	status := "unknown"

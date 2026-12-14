@@ -49,7 +49,7 @@ func TestDisplayWindowsHookScope(t *testing.T) {
 		{"pane", func(w *WindowState, _ *HerdrMachine) { w.PaneID = "%7" }},
 		{"unproven", func(w *WindowState, _ *HerdrMachine) { w.Association = "unproven" }},
 		{"helper only", func(_ *WindowState, m *HerdrMachine) { m.Agents[0].Helper = true }},
-		{"remote", func(_ *WindowState, m *HerdrMachine) { m.Local, m.Agents[0].Terminal = false, "box/t3" }},
+		{"remote", func(_ *WindowState, m *HerdrMachine) { m.Local, m.Name, m.Agents[0].Terminal = false, "box", "box/t3" }},
 	} {
 		s := coreSnapshot("idle", hook)
 		tt.edit(&s.Windows[0], &s.Herdr.Machines[0])
@@ -69,7 +69,7 @@ func TestDisplayWindowsHookScope(t *testing.T) {
 
 func coreSnapshot(status string, windows ...WindowState) StateSnapshot {
 	a := HerdrAgent{ID: "a", Terminal: "t3", Agent: "codex", Name: "42-refine", Status: status}
-	m := HerdrMachine{Name: "box", State: "connected", Local: true, Agents: []HerdrAgent{a}}
+	m := HerdrMachine{Name: "local", State: "connected", Local: true, Agents: []HerdrAgent{a}}
 	return StateSnapshot{Windows: windows, Herdr: &HerdrView{Machines: []HerdrMachine{m}}}
 }
 
@@ -93,34 +93,36 @@ func TestDisplayWindowsStatus(t *testing.T) {
 }
 
 func TestDisplayWindowsStaleOrInvalid(t *testing.T) {
-	for _, scope := range []string{"view", "machine", "disconnected", "agent", "invalid", "alias", "flag", "terminal"} {
-		s := coreSnapshot("blocked", WindowState{Agent: "codex", HerdrTerminal: "t3", Status: "running"})
+	hook := WindowState{Agent: "codex", HerdrTerminal: "t3", Status: "running"}
+	for scope, change := range map[string]func(*HerdrView, *HerdrMachine){
+		"view":           func(h *HerdrView, _ *HerdrMachine) { h.Stale = true },
+		"machine":        func(_ *HerdrView, m *HerdrMachine) { m.Stale = true },
+		"disconnected":   func(_ *HerdrView, m *HerdrMachine) { m.State = "unreachable" },
+		"agent":          func(_ *HerdrView, m *HerdrMachine) { m.Agents[0].Stale = true },
+		"local mismatch": func(_ *HerdrView, m *HerdrMachine) { m.Name = "box" },
+		"multiple roots": func(_ *HerdrView, m *HerdrMachine) { m.Agents = append(m.Agents, m.Agents[0]) },
+	} {
+		s := coreSnapshot("blocked", hook)
+		change(s.Herdr, &s.Herdr.Machines[0])
+		if got := s.DisplayWindows(); len(got) != 2 || got[0] != hook || got[1].Status != "unknown" || !got[1].Core.Stale {
+			t.Errorf("%s stale data treated as current: %+v", scope, got)
+		}
+	}
+	for _, tc := range []struct{ name, address string }{
+		{"local", "box/t3"}, {"bad\nname", "unknown/t3"}, {"--peer", "--peer/t3"},
+		{"t999999999999999", "t999999999999999/t3"}, {"local", "token"}, {"box", "box/t6kf3jk6"},
+	} {
+		s := coreSnapshot("working")
 		m := &s.Herdr.Machines[0]
-		switch scope {
-		case "view":
-			s.Herdr.Stale = true
-		case "machine":
-			m.Stale = true
-		case "disconnected":
-			m.State = "unreachable"
-		case "agent":
-			m.Agents[0].Stale = true
-		case "invalid":
-			m.Agents[0].Terminal, m.Agents[0].Name = "box/t3", "42-\nforged"
-		case "alias":
-			m.Local, m.Name, m.Agents[0].Terminal = false, "bad\nname", "unknown/t3"
-		case "flag":
-			m.Local, m.Name, m.Agents[0].Terminal = false, "--peer", "--peer/t3"
-		case "terminal":
-			m.Agents[0].Terminal = "token"
+		m.Local, m.Name, m.Agents[0].Terminal, m.Agents[0].Name = tc.name == "local", tc.name, tc.address, "42-\nforged"
+		if w := s.DisplayWindows()[0]; !w.Core.Stale || w.Core.Terminal != "unknown" || w.WindowName != "unknown" {
+			t.Errorf("untrusted locator reached display: %+v", w)
 		}
-		got := s.DisplayWindows()
-		if len(got) != 2 || got[0] != s.Windows[0] || got[1].Status != "unknown" || got[1].Core == nil || !got[1].Core.Stale {
-			t.Fatalf("%s stale data treated as current: %+v", scope, got)
-		}
-		if scope == "invalid" && (got[1].Core.Terminal != "unknown" || got[1].WindowName != "unknown") {
-			t.Fatalf("untrusted locator reached display: %+v", got[1])
-		}
+	}
+	s := coreSnapshot("idle")
+	s.Herdr.Machines[0].Agents[0].Terminal = "t6kf3jk5"
+	if w := s.DisplayWindows()[0]; w.Status != "idle" || w.Core.Terminal != "t6kf3jk5" {
+		t.Errorf("highest valid terminal lost: %+v", w)
 	}
 }
 
