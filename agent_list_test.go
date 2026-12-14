@@ -128,6 +128,17 @@ func TestCoreCardUsesWatchRepositoryKey(t *testing.T) {
 	}
 }
 
+func TestCoreBadgeDuringSearch(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.Height, b.repoOwner, b.repoName, b.providerName = 10, "acme", "repo", "github"
+	b = sendKey(t, sendKey(t, b, keyMsg("/")), arrowMsg(tea.KeyDown))
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: coreAgents(t)})
+	h, w, _ := b.layoutDimensions()
+	if list := b.viewCardList(b.Columns[0], h, w, lipgloss.NewStyle()); !strings.Contains(list, "#7 Card B") {
+		t.Fatal(list)
+	}
+}
+
 func TestAgentRefreshKeepsSelectedCardVisible(t *testing.T) {
 	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
 	b.repoOwner, b.repoName, b.providerName = "acme", "repo", "github"
@@ -145,6 +156,11 @@ func TestAgentRefreshKeepsSelectedCardVisible(t *testing.T) {
 			t.Fatalf("incorrect hit test for row %d of a %d-line panel", row, h)
 		}
 	}
+	b.Columns[0].Cards[0].Title = strings.Repeat("界", w/2+1)
+	if list := b.viewCardList(b.Columns[0], h, w, lipgloss.NewStyle()); lipgloss.Height(list) > h || strings.Count(list, "界") != w/2+1 {
+		t.Fatalf("wide title displaced an agent row: %s", list)
+	}
+	b.Columns[0].Cards[0].Title = "Card A"
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: &cenciwatch.StateSnapshot{}})
 	b = sendKey(t, b, keyMsg("j"))
 	if b.selectedCard().Number != 7 || b.Columns[0].ScrollOffset != 0 {
@@ -245,7 +261,7 @@ func TestCoreAgentListFitsSmallScreens(t *testing.T) {
 	s.Windows = threeWindows()
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	b = sendKeys(t, b, "A", "k")
-	for _, size := range [][2]int{{20, 6}, {45, 10}, {80, 11}} {
+	for _, size := range [][2]int{{20, 3}, {20, 6}, {45, 10}, {80, 11}} {
 		b = sendKey(t, b, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("offline")})
 		for _, want := range []string{"? box/t1", "! box/t1"} {
@@ -253,6 +269,24 @@ func TestCoreAgentListFitsSmallScreens(t *testing.T) {
 				t.Errorf("at %v want %q within bounds: %s", size, want, v)
 			}
 			b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+		}
+	}
+}
+
+func TestCoreFocusLongMachineName(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b.Width, b.repoOwner, b.repoName, b.providerName = 44, "acme", "repo", "github"
+	s := coreAgents(t)
+	m := &s.Herdr.Machines[1]
+	m.Name = strings.Repeat("a", 32)
+	for i := range m.Agents {
+		a := &m.Agents[i]
+		a.Terminal, a.Name, a.Helper = fmt.Sprintf("%s/t%d", m.Name, i+1), "42-implement", false
+	}
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	for _, v := range []string{b.View(), sendKeys(t, b, "g", "a").View()} {
+		if !strings.Contains(v, "/t1") || !strings.Contains(v, "/t2") {
+			t.Errorf("focus targets became indistinguishable: %s", v)
 		}
 	}
 }

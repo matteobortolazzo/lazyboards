@@ -1154,7 +1154,8 @@ func (b Board) cardStatusLines(card Card, indentWidth, contentWidth int) []strin
 			continue
 		}
 		if w.Core != nil {
-			badge = truncateCell(badge+"  "+w.Core.Terminal, contentWidth-indentWidth)
+			space := contentWidth - indentWidth
+			badge = truncateCell(badge+"  "+fitLocator(w.Core.Terminal, space-lipgloss.Width(badge)-2), space)
 		}
 		lines = append(lines, indent+agentBadgeStyle(w.Status).Render(badge))
 	}
@@ -1290,7 +1291,18 @@ func (b Board) cardHeights(cards []Card, contentWidth int, columnNames []string)
 // card's rendered height.
 func (b Board) cardLineCount(card Card, contentWidth int, columnNames []string) int {
 	text, prefixLen := cardDisplayText(card, columnNames, b.workingLabel, b.glyphs())
-	return len(wrapTitle(text, contentWidth, prefixLen)) + len(b.cardStatusLines(card, prefixLen, contentWidth))
+	return len(cardTitleLines(text, contentWidth, prefixLen)) + len(b.cardStatusLines(card, prefixLen, contentWidth))
+}
+
+// Account for wide glyphs before measuring or drawing the agent rows below.
+func cardTitleLines(text string, width, indent int) []string {
+	lines := wrapTitle(text, width, indent)
+	for _, line := range lines {
+		if lipgloss.Width(line) > width {
+			return strings.Split(ansi.Hardwrap(strings.Join(lines, "\n"), width, true), "\n")
+		}
+	}
+	return lines
 }
 
 func (b *Board) clampScrollOffset() {
@@ -1312,6 +1324,9 @@ func (b *Board) clampScrollOffset() {
 	}
 
 	panelHeight, contentWidth, _ := b.layoutDimensions()
+	if b.mode == searchMode {
+		panelHeight = max(1, panelHeight-2) // input and separator in viewCardList
+	}
 	if contentWidth < 1 {
 		contentWidth = 1
 	}
@@ -1442,7 +1457,7 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 				break
 			}
 		}
-		lines := wrapTitle(text, contentWidth, prefixLen)
+		lines := cardTitleLines(text, contentWidth, prefixLen)
 		// Style Working indicator.
 		if hasWorking && len(lines) > 0 {
 			last := len(lines) - 1
@@ -1498,12 +1513,7 @@ func (b Board) viewCardList(col Column, panelHeight, contentWidth int, style lip
 			}
 		}
 		for _, line := range allCards[j].lines {
-			// A wide glyph on the last visible line must not wrap into
-			// the next panel or status row.
-			if len(leftLines)+1 == panelHeight {
-				line = truncateCell(line, contentWidth)
-			}
-			leftLines = append(leftLines, selectedRowStyle(line, allCards[j].selected))
+			leftLines = append(leftLines, selectedRowStyle(truncateCell(line, contentWidth), allCards[j].selected))
 		}
 	}
 
@@ -2658,6 +2668,15 @@ func (b Board) viewTrustConfirmPrompt() string {
 	return lipgloss.Place(b.Width, b.Height, lipgloss.Center, lipgloss.Center, prompt)
 }
 
+// Keep the terminal ID visible when two locators share a long alias.
+func fitLocator(address string, space int) string {
+	if width := lipgloss.Width(address); width > space && space > 1 {
+		tail := min(space-1, max(9, space/2)) // slash and up to eight ID characters
+		return truncateCell(address, space-tail) + ansi.Cut(address, width-tail, width)
+	}
+	return truncateCell(address, space)
+}
+
 var machineStatus = map[string]string{
 	"connecting": "connecting", "needs_login": "login required",
 	"needs_update": "update required", "unreachable": "offline",
@@ -2757,7 +2776,8 @@ func (b Board) viewAgentListModal() string {
 			}
 			display := fmt.Sprintf("  %s %s", symbol, truncateCell(sanitizeSingleLine(entry.window.WindowName), 24))
 			if core != nil {
-				display = "  " + symbol + " " + core.Terminal
+				display = "  " + symbol + " "
+				display += fitLocator(core.Terminal, width-lipgloss.Width(display)-1)
 				if core.Stale {
 					display += "  " + cmp.Or(offline[core.Terminal], "stale")
 				}
@@ -2795,6 +2815,9 @@ func (b Board) viewAgentListModal() string {
 	agentListStatusBar := NewStatusBar(b.agentRowHints(entries))
 	if plain {
 		lines = append(lines, truncateCell(agentListStatusBar.View(width, 0, 0), width))
+		if b.Height > 0 && len(lines) > b.Height {
+			lines = lines[1 : 1+b.Height] // keep the selection ahead of the title
+		}
 		return strings.Join(lines, "\n")
 	}
 	lines = append(lines, "", agentListStatusBar.View(width, 0, 0))
