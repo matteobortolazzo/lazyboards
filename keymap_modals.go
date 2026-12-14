@@ -201,6 +201,14 @@ var agentListEmptyHintSpecs = []hintSpec{
 
 // Machine-only rows can be scrolled to, but have no focus target.
 func (b Board) agentRowHints(rows []agentListEntry) []Hint {
+	if b.agentList.lost {
+		specs := slices.Clone(agentListHintSpecs)
+		specs[2].desc = "Show last address"
+		if len(rows) < 2 {
+			specs = slices.Delete(specs, 1, 2)
+		}
+		return builtinHints(b.keys.Entries(keymap.ModeAgentList, ""), specs)
+	}
 	if len(rows) == 0 {
 		return b.agentListEmptyHints()
 	}

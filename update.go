@@ -1808,7 +1808,24 @@ func (b *Board) refreshAgentList() {
 	// mid-open must stop hinting enter/j/k, and vice versa.
 	if b.mode == agentListMode {
 		rows := b.agentListEntries()
-		b.agentList.cursor = clampCursorToLength(b.agentList.cursor, len(rows))
+		s := &b.agentList
+		s.cursor = clampCursorToLength(s.cursor, len(rows))
+		if s.core == nil {
+			b.selectAgentRow(rows)
+			return
+		}
+		// A replacement at the same address must not inherit Enter. Keep
+		// the original identity until it returns or the user moves again.
+		s.lost = true
+		for i, row := range rows {
+			c := row.window.Core
+			if c != nil && c.ID == s.core.ID && c.Terminal == s.core.Terminal &&
+				c.Machine == s.core.Machine && c.Local == s.core.Local && c.Helper == s.core.Helper &&
+				row.window.WindowName == s.name && c.RepoKey == s.core.RepoKey {
+				s.cursor, s.lost = i, false
+				break
+			}
+		}
 		b.statusBar.SetActionHints(b.agentRowHints(rows))
 	}
 }

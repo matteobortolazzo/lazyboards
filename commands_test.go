@@ -27,19 +27,67 @@ func TestCoreFocus(t *testing.T) {
 	const id = "3e927a5327577eb51ae75f98b6d5be44"
 	const helperID = "6998f93020ca4033fa55257a5e110ae6"
 	const argv = "do\nagent.focus\n--terminal\nbox/t1\n"
-	ref := cenciwatch.CoreRef{ID: id, Machine: "box", Terminal: "box/t1"}
+	noRepo := strings.ReplaceAll(wire, `"repo_key":"9878039a5961a553f8a3ead67c246caa",`, "")
+	helperOnly := strings.Replace(wire, `"terminal":"box/t1"`, `"terminal":"box/t2"`, 1)
+	type selection struct {
+		target          cenciwatch.CoreRef
+		before, refresh *cenciwatch.StateSnapshot
+		keys            []string
+		move            tea.Msg
+	}
+	remote := cenciwatch.CoreRef{ID: id, Machine: "box", Terminal: "box/t1"}
 	local := cenciwatch.CoreRef{ID: "03a5a47a559a2a07b44c071097fa8a73", Machine: "local", Local: true, Terminal: "t1"}
-	stale, malformed, flag := ref, ref, ref
-	stale.Stale, malformed.ID, flag.Terminal = true, "invalid", "--help"
+	stale, malformed, flag := selection{target: remote}, selection{target: remote}, selection{target: remote}
+	stale.target.Stale, malformed.target.ID, flag.target.Terminal = true, "invalid", "--help"
+	ref := selection{target: remote, before: coreAgents(t)}
+	list, picker := []string{"A", "j"}, []string{"g", "a", "j"}
+	mixed := coreAgents(t)
+	mixed.Windows = threeWindows()
+	removed := &cenciwatch.StateSnapshot{Windows: threeWindows()}
+	untagged, helper, offline := coreAgents(t), coreAgents(t), coreAgents(t)
+	for i := range untagged.Herdr.Machines[1].Agents {
+		untagged.Herdr.Machines[1].Agents[i].RepoKey = ""
+	}
+	helper.Herdr.Machines[1].Agents = helper.Herdr.Machines[1].Agents[1:]
+	offline.Herdr.Machines[1].State = "unreachable"
+	noKey := selection{target: remote, before: untagged, keys: list}
+	child := selection{target: remote, before: helper, keys: list}
+	replaced, relabeled := coreAgents(t), coreAgents(t)
+	replaced.Herdr.Machines[1].Agents[0].ID = strings.Repeat("a", 32)
+	relabeled.Herdr.Machines[1].Agents[0].Name = "43-implement"
+	// Watch moves a newly blocked terminal to the top of its machine.
+	before, after := coreAgents(t), coreAgents(t)
+	other := before.Herdr.Machines[1].Agents[0]
+	other.Terminal, other.ID = "box/t2", strings.Repeat("b", 32)
+	before.Herdr.Machines[1].Agents = append(before.Herdr.Machines[1].Agents, other)
+	other.Status = "blocked"
+	after.Herdr.Machines[1].Agents = []cenciwatch.HerdrAgent{other, after.Herdr.Machines[1].Agents[0]}
 	type focusCase struct {
-		selected                      cenciwatch.CoreRef
+		selected                      selection
 		name, snapshot, app, wantArgs string
 		level                         StatusLevel
 	}
 	cases := []focusCase{
 		{ref, "remote", wire, "ok", argv, StatusSuccess},
-		{ref, "mixed picker", wire, "ok", argv, StatusSuccess},
-		{local, "local", wire, "ok", "do\nagent.focus\n--terminal\nt1\n", StatusSuccess},
+		{selection{remote, before, after, list, nil}, "reordered list", wire, "ok", argv, StatusSuccess},
+		{selection{remote, before, after, []string{"g", "a"}, nil}, "reordered picker", wire, "ok", argv, StatusSuccess},
+		{selection{remote, mixed, removed, picker, nil}, "removed from picker", wire, "ok", "", StatusWarning},
+		{selection{remote, mixed, removed, picker, wheelDownMsg()}, "wheel clamped after removal", wire, "ok", "", StatusWarning},
+		{selection{remote, mixed, removed, picker, keyMsg("j")}, "single row after removal", wire, "ok", "", StatusWarning},
+		{selection{remote, coreAgents(t), replaced, list, nil}, "replaced in list", strings.Replace(wire, id, strings.Repeat("a", 32), 1), "ok", "", StatusWarning},
+		{selection{remote, coreAgents(t), relabeled, list, nil}, "relabeled in list", strings.Replace(wire, "42-implement", "43-implement", 1), "ok", "", StatusWarning},
+		{selection{remote, offline, coreAgents(t), list, nil}, "reconnected", wire, "ok", argv, StatusSuccess},
+		{selection{remote, offline, untagged, list, nil}, "reconnected without repo", noRepo, "ok", "", StatusWarning},
+		{noKey, "no repo", noRepo, "ok", argv, StatusSuccess},
+		{noKey, "no repo changed ticket", strings.Replace(noRepo, "42-implement", "43-implement", 1), "ok", "", StatusWarning},
+		{noKey, "no repo gained repo", wire, "ok", "", StatusWarning},
+		{noKey, "no repo became helper", strings.ReplaceAll(noRepo, `"helper":false`, `"helper":true`), "ok", "", StatusWarning},
+		{child, "helper only", helperOnly, "ok", argv, StatusSuccess},
+		{child, "helper became root", strings.Replace(helperOnly, `"helper":true`, `"helper":false`, 1), "ok", "", StatusWarning},
+		{selection{remote, mixed, nil, picker, nil}, "mixed picker", wire, "ok", argv, StatusSuccess},
+		{selection{local, coreAgents(t), nil, []string{"A"}, nil}, "local", wire, "ok", "do\nagent.focus\n--terminal\nt1\n", StatusSuccess},
+		{selection{local, coreAgents(t), replaced, list, wheelUpMsg()}, "wheel reselect", wire, "ok", "do\nagent.focus\n--terminal\nt1\n", StatusSuccess},
+		{selection{local, coreAgents(t), replaced, list, keyMsg("k")}, "keyboard reselect", wire, "ok", "do\nagent.focus\n--terminal\nt1\n", StatusSuccess},
 		{ref, "missing app", wire, "", "", StatusWarning},
 		{ref, "unsupported", wire, "fail", argv, StatusWarning},
 		{ref, "app timeout", wire, "hang", argv, StatusWarning},
@@ -48,8 +96,8 @@ func TestCoreFocus(t *testing.T) {
 		{ref, "oversize", wire + strings.Repeat(" ", 65536), "ok", "", StatusWarning},
 		{ref, "malformed", wire + "!", "ok", "", StatusWarning},
 		{stale, "stale selection", wire, "ok", "", StatusWarning},
-		{malformed, "malformed ID", strings.Replace(wire, id, malformed.ID, 1), "ok", "", StatusWarning},
-		{flag, "flag", strings.ReplaceAll(wire, "box/t1", flag.Terminal), "ok", "", StatusWarning},
+		{malformed, "malformed ID", strings.Replace(wire, id, malformed.target.ID, 1), "ok", "", StatusWarning},
+		{flag, "flag", strings.ReplaceAll(wire, "box/t1", flag.target.Terminal), "ok", "", StatusWarning},
 		{ref, "offline", strings.ReplaceAll(wire, "connected", "unreachable"), "ok", "", StatusWarning},
 		{ref, "stale", strings.Replace(wire, `"stale":false`, `"stale":true`, 1), "ok", "", StatusWarning},
 		{ref, "stale machine", strings.ReplaceAll(wire, `"stale":false,"total"`, `"stale":true,"total"`), "ok", "", StatusWarning},
@@ -113,25 +161,25 @@ if [ "$APP" = hang ]; then exec /bin/sleep 20; fi
 					_, _ = conn.Read(make([]byte, 1))
 				}
 			}()
-			focus := focusCoreAgentCmd(tt.selected, "")
-			if tt.selected == ref || tt.selected == local {
+			sel := tt.selected
+			focus := focusCoreAgentCmd(sel.target, "")
+			if sel.before != nil {
 				fe := &action.FakeExecutor{}
 				b := newAgentListBoard(t, fe, nil)
 				b.repoOwner, b.repoName, b.providerName = "acme", "repo", "github"
-				s := coreAgents(t)
-				b.herdrHost = tt.name != "mixed picker"
-				if !b.herdrHost {
-					b.tmuxSession, s.Windows = "dev", threeWindows()
-				}
-				b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+				b.herdrHost, b.tmuxSession, b.mouseEnabled = len(sel.before.Windows) == 0, "dev", true
+				b = watchUpdate(t, b, agentSnapshotMsg{snapshot: sel.before})
 				key := arrowMsg(tea.KeyEnter)
-				switch tt.name {
-				case "local":
-					b = sendKey(t, b, keyMsg("A"))
-				case "mixed picker":
-					b = sendKeys(t, b, "g", "a", "j")
-				default:
+				if len(sel.keys) == 0 {
 					b, key = sendKey(t, b, keyMsg("g")), keyMsg("a")
+				} else {
+					b = sendKeys(t, b, sel.keys...)
+				}
+				if sel.refresh != nil {
+					b = watchUpdate(t, b, agentSnapshotMsg{snapshot: sel.refresh})
+				}
+				if sel.move != nil {
+					b = sendKey(t, b, sel.move)
 				}
 				m, cmd := b.Update(key)
 				if cmd == nil || m.(Board).mode != normalMode || m.(Board).statusBar.message != "" || len(fe.RunShellCalls) != 0 {
@@ -143,7 +191,7 @@ if [ "$APP" = hang ]; then exec /bin/sleep 20; fi
 			go func() { done <- focus().(herdrFocusMsg) }()
 			select {
 			case result := <-done:
-				if result.level != tt.level || !strings.Contains(result.message, tt.selected.Terminal) || strings.Contains(result.message, "private") {
+				if result.level != tt.level || !strings.Contains(result.message, sel.target.Terminal) || strings.Contains(result.message, "private") {
 					t.Fatalf("unexpected focus result: %+v", result)
 				}
 			case <-time.After(7 * time.Second):

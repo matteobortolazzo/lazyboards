@@ -2705,6 +2705,9 @@ func (b Board) viewAgentListModal() string {
 
 	entries := b.agentListEntries()
 	var notes []string
+	if b.agentList.lost {
+		notes = append(notes, "Selection changed — select again")
+	}
 	coreStale := b.cenciWatchConsecutiveErrors > 0
 	offline := make(map[string]string)
 	if s := b.tmuxAgentSnapshot(); s != nil {

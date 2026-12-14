@@ -973,6 +973,14 @@ func (b Board) handleAgentListModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			b.restoreFocusHints()
 			return b, nil
 		case keymap.CommandAgentListGoToWindow:
+			if b.agentList.lost {
+				// The row now under the cursor may even be a tmux window.
+				ref := *b.agentList.core
+				ref.Stale = true
+				b.mode = normalMode
+				b.restoreFocusHints()
+				return b, focusCoreAgentCmd(ref, b.agentList.name)
+			}
 			if b.agentList.cursor < len(entries) && entries[b.agentList.cursor].machine != nil {
 				return b, nil
 			}
@@ -984,9 +992,9 @@ func (b Board) handleAgentListModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			cmd := b.focusAgent(entries[b.agentList.cursor].window)
 			return b, cmd
 		case keymap.CommandAgentListNext:
-			b.agentList.cursor = moveCursor(b.agentList.cursor, len(entries), true)
+			b.moveAgentSelection(entries, moveCursor(b.agentList.cursor, len(entries), true))
 		case keymap.CommandAgentListPrev:
-			b.agentList.cursor = moveCursor(b.agentList.cursor, len(entries), false)
+			b.moveAgentSelection(entries, moveCursor(b.agentList.cursor, len(entries), false))
 		default:
 			// Q4: config load now rejects a command id from a different
 			// domain (e.g. a stray override binding board.refresh here)
@@ -994,7 +1002,6 @@ func (b Board) handleAgentListModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// this default case is defense-in-depth for hand-built keymaps
 			// that bypass config validation and must not dispatch.
 		}
-		b.statusBar.SetActionHints(b.agentRowHints(entries))
 	}
 	return b, nil
 }
