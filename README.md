@@ -23,7 +23,7 @@ Built with [BubbleTea](https://github.com/charmbracelet/bubbletea) and [lipgloss
 - In-app configuration UI (first-launch flow or press `c`)
 - Board refresh (manual and periodic background refresh)
 - Agent dispatch panel: enroll repos and trigger fleet-wide dispatch (`D`)
-- Press `A` to list agents in the current Herdr workspace or tmux session, or `g a` to jump to the selected card’s agent.
+- Press `A` to list agents across Herdr machines and your current workspace or tmux session, or `g a` to find the selected card’s agent.
 - Help popup with full keybinding reference (`?`)
 - Error screen with retry support
 - Responsive terminal resizing
@@ -191,7 +191,7 @@ Place shared settings in `~/.config/lazyboards/config.yml` for options that appl
 | `session_max_length` | int | `40` | Max characters for the `{session}` template variable |
 | `working_label` | string | `"Working"` | Label that shows a working indicator on cards |
 | `mouse` | bool | `true` | Enable mouse support |
-| `cenci` | bool | `true` | Enable the cenci-watch connection for tmux agents and live dispatch state. Herdr agent discovery works independently. |
+| `cenci` | bool | `true` | Read tmux agents, Herdr Core machines and live dispatch state from cenci-watch. Native Herdr workspace discovery works independently. |
 | `update_check` | bool | `true` | Check for newer lazyboards releases on startup and show a sticky notice when one is available |
 | `system_usage` | bool | `true` | Show live host CPU and memory usage in the status bar (Linux only; see [System Usage Segment](#system-usage-segment)) |
 | `layout` | string | `auto` | `auto`, `compact` or `wide`: `auto` switches to the single-pane [compact layout](#compact-layout) below 80 columns; `compact` or `wide` force one layout at any width (local config over global; any other value is rejected at startup, naming the file) |
@@ -663,7 +663,7 @@ config and want the old keys back.
 | `d` | `card.delete` | Delete card permanently (with two-step confirmation) |
 | `P` | `view.pr_list` | Open PRs (all open PRs in the repo) |
 | `m` | `view.milestone_list` | Milestones (all open milestones in the repo) |
-| `A` | `view.agent_list` | List agents in the current Herdr workspace or tmux session |
+| `A` | `view.agent_list` | List agents across Herdr machines and the current workspace or tmux session |
 | `g a` | `nav.agent` | Go to the selected card’s agent, with a picker for multiple matches |
 | `/` | `board.search` | Search |
 | `a` | `card.assign` | Assign collaborator |
@@ -787,11 +787,15 @@ leaves the modal open, matching the filter picker's multi-select semantics.
 
 ### Agents
 
-`A` lists agents from the terminal host where you launched lazyboards. In tmux it reads cenci-watch windows in the current session, labeled `session:index`. Outside either host it retains the existing cenci-watch list across sessions.
+`A` lists agents. In tmux, cenci-watch windows are limited to the current session and labeled `session:index`. Outside either host the list includes windows across sessions.
+
+With `cenci: true` and a compatible cenci-watch daemon using the same account and Core session as Herdr Desktop, the list also includes Herdr terminals across all connected machines, even inside tmux. A local `t1` and a remote `box/t1` are separate terminals. Helpers share their terminal’s row and count. A blocked helper gives the row `!` and a failure takes priority with `✗`. Offline, login and stale indicators explain lost connections. Stale rows keep their last locator and lose their activity badge until Watch reconnects. A truncated snapshot marks the list as incomplete.
+
+Core observations never supply cleanup targets, shell-action variables, dispatch decisions or authorization.
 
 In a Herdr pane, lazyboards automatically reads agents in the pane’s workspace, including when `cenci: false`. Running lazyboards inside tmux nested in Herdr selects tmux. A Herdr agent links to card #42 when its working directory belongs to the board’s GitHub repository and its reported title is `42` or begins with `42-`, such as `42-refine`. Agents from other repositories and panes with no identifiable checkout still appear in `A`. An unknown status appears as `?` in the list and contributes no activity badge or count.
 
-Press `Enter` to focus the selected pane or window. From a card, `g a` jumps directly to a single match, opens a picker for several matches, or shows a message when there are none. Dispatch (`D`), tmux window actions, and the cenci cleanup guard continue to use their existing backends.
+Press `Enter` to focus a native pane or tmux window, or show a Core terminal’s full address. From a card, `g a` goes directly to a single match, opens a picker for several matches, or shows a message when there are none. Dispatch (`D`), tmux window actions, and the cenci cleanup guard continue to use their existing backends.
 
 | Key | Command | Action |
 |-----|---------|--------|

@@ -973,6 +973,9 @@ func (b Board) handleAgentListModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			b.restoreFocusHints()
 			return b, nil
 		case keymap.CommandAgentListGoToWindow:
+			if b.agentList.cursor < len(entries) && entries[b.agentList.cursor].machine != nil {
+				return b, nil
+			}
 			b.mode = normalMode
 			b.restoreFocusHints()
 			if len(entries) == 0 || b.agentList.cursor >= len(entries) {
@@ -991,6 +994,7 @@ func (b Board) handleAgentListModeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// this default case is defense-in-depth for hand-built keymaps
 			// that bypass config validation and must not dispatch.
 		}
+		b.statusBar.SetActionHints(b.agentRowHints(entries))
 	}
 	return b, nil
 }

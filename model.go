@@ -799,6 +799,7 @@ type milestonesFetchedMsg struct {
 // agentStatusForNumber).
 type agentListEntry struct {
 	window      cenciwatch.WindowState
+	machine     *cenciwatch.HerdrMachine // informational row when no terminal fits or is present
 	cardNumber  int
 	columnTitle string
 }
@@ -1015,6 +1016,7 @@ type Board struct {
 	herdrUnavailable            bool
 	herdrWatcher                cenciwatch.Watcher
 	cenciSnapshot               *cenciwatch.StateSnapshot // separate tmux state when displaying Herdr agents
+	displayAgents               []cenciwatch.WindowState  // projected once per update, never for cleanup or commands
 	agentBackoff                time.Duration
 	cenciWatchConsecutiveErrors int
 	// tmuxSession is the tmux session name this lazyboards instance runs in,
@@ -1328,11 +1330,7 @@ func (b *Board) enterAgentListForCard(number int) {
 func (b *Board) enterAgentListScoped(cardNumber int) {
 	b.agentList = agentListState{cursor: 0, cardNumber: cardNumber}
 	b.mode = agentListMode
-	hints := b.agentListHints()
-	if len(b.agentListEntries()) == 0 {
-		hints = b.agentListEmptyHints()
-	}
-	b.statusBar.SetActionHints(hints)
+	b.statusBar.SetActionHints(b.agentRowHints(b.agentListEntries()))
 }
 
 // createModalWidth returns the modal width for the create-card dialog: 60% of
@@ -2462,6 +2460,13 @@ func (b Board) agentListEntries() []agentListEntry {
 		}
 		entries = append(entries, entry)
 	}
+	if s := b.tmuxAgentSnapshot(); b.agentList.cardNumber == 0 && s != nil && s.Herdr != nil {
+		for i := range s.Herdr.Machines {
+			if m := &s.Herdr.Machines[i]; len(m.Agents) == 0 {
+				entries = append(entries, agentListEntry{machine: m})
+			}
+		}
+	}
 	return entries
 }
 
@@ -2480,29 +2485,44 @@ func (b Board) cardAgentWindows(number int) []cenciwatch.WindowState {
 	return windows
 }
 
-// sessionScopedWindows returns the snapshot windows this lazyboards instance
-// surfaces in its agents list: only those in the same tmux session as the
-// instance itself (#410). When the instance's own session is unknown — it is
-// not running inside tmux — there is no "same session" to scope to, so every
-// tracked window is returned. Returns nil when no snapshot is stored yet.
+// sessionScopedWindows shares the same display rows across cards and the modal.
 func (b Board) sessionScopedWindows() []cenciwatch.WindowState {
-	if b.agentSnapshot == nil {
-		return nil
+	if b.displayAgents != nil {
+		return b.displayAgents
 	}
-	if b.herdrHost || b.tmuxSession == "" {
-		return b.agentSnapshot.Windows
+	return b.collectAgentWindows()
+}
+
+// Keep native workspace discovery and tmux session scoping independent of
+// Watch's all-machine Core view. Never append to either input snapshot.
+func (b Board) collectAgentWindows() []cenciwatch.WindowState {
+	var scoped []cenciwatch.WindowState
+	if b.herdrHost && b.agentSnapshot != nil {
+		scoped = append(scoped, b.agentSnapshot.Windows...)
 	}
-	scoped := make([]cenciwatch.WindowState, 0, len(b.agentSnapshot.Windows))
-	for _, w := range b.agentSnapshot.Windows {
-		if w.Session == b.tmuxSession {
-			scoped = append(scoped, w)
+	s := b.tmuxAgentSnapshot()
+	if s == nil {
+		return scoped
+	}
+	for _, w := range s.DisplayWindows() {
+		if w.Core != nil {
+			// A broken stream immediately invalidates Core activity and focus.
+			if b.cenciWatchConsecutiveErrors > 0 {
+				w.Core.Stale, w.Status = true, "unknown"
+			}
+		} else if b.herdrHost || b.tmuxSession != "" && w.Session != b.tmuxSession {
+			continue
 		}
+		scoped = append(scoped, w)
 	}
 	return scoped
 }
 
-// agentCardNumber links Herdr panes only when their checkout belongs to the board.
+// A Core label by itself never establishes a ticket match.
 func (b Board) agentCardNumber(w cenciwatch.WindowState) (int, bool) {
+	if w.Core != nil {
+		return 0, false
+	}
 	if b.herdrHost && (b.repoOwner == "" || b.repoName == "" || !strings.EqualFold(w.HerdrRepo, b.repoOwner+"/"+b.repoName)) {
 		return 0, false
 	}
@@ -2531,6 +2551,9 @@ func ticketNumberFromWindowName(name string) (int, bool) {
 // focusAgent runs Herdr outside the update loop, or selects the tmux window
 // and switches the client to its session.
 func (b *Board) focusAgent(w cenciwatch.WindowState) tea.Cmd {
+	if w.Core != nil {
+		return b.statusBar.SetTimedMessage("Herdr: "+w.Core.Terminal, StatusInfo, statusMessageDuration)
+	}
 	if b.herdrHost {
 		return focusHerdrAgentCmd(w)
 	}

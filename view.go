@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"strconv"
@@ -2642,6 +2643,11 @@ func (b Board) viewTrustConfirmPrompt() string {
 	return lipgloss.Place(b.Width, b.Height, lipgloss.Center, lipgloss.Center, prompt)
 }
 
+var machineStatus = map[string]string{
+	"connecting": "connecting", "needs_login": "login required",
+	"needs_update": "update required", "unreachable": "offline",
+}
+
 // viewAgentListModal renders the agents list modal. State precedence mirrors
 // every state the cenciwatch wiring distinguishes: watcher disabled -> daemon
 // not connected yet -> connected with no windows -> window list, plus a stale
@@ -2664,12 +2670,34 @@ func (b Board) viewAgentListModal() string {
 	lines = append(lines, "")
 
 	entries := b.agentListEntries()
-	disconnected := !b.herdrHost && b.agentSnapshot != nil && b.cenciWatchConsecutiveErrors >= cenciWatchClearThreshold
+	var notes []string
+	coreStale := b.cenciWatchConsecutiveErrors > 0
+	offline := make(map[string]string)
+	if s := b.tmuxAgentSnapshot(); s != nil {
+		if b.cenciWatchConsecutiveErrors >= cenciWatchClearThreshold {
+			notes = append(notes, "cenci-watch disconnected — showing last known agents")
+		}
+		if h := s.Herdr; h != nil {
+			modalWidth = b.modalWidth(76)
+			coreStale = coreStale || h.Stale
+			if coreStale {
+				notes = append(notes, "Herdr stale")
+			}
+			if h.Truncated {
+				notes = append(notes, "Herdr truncated")
+			}
+			for _, m := range h.Machines {
+				for _, a := range m.Agents {
+					offline[a.Terminal] = machineStatus[m.State]
+				}
+			}
+		}
+	}
 	if len(entries) == 0 {
 		lines = append(lines, b.emptyAgentMessage(0))
 	} else {
 		noteLines := 0
-		if disconnected {
+		if len(notes) > 0 {
 			noteLines = 2
 		}
 		maxRowLines := b.Height - 8 - noteLines
@@ -2682,8 +2710,21 @@ func (b Board) viewAgentListModal() string {
 		}
 		for i := start; i < end; i++ {
 			entry := entries[i]
+			if m := entry.machine; m != nil {
+				state := cmp.Or(machineStatus[m.State], "stale")
+				if m.State == "connected" && !m.Stale && !coreStale {
+					state = "no agents"
+					if m.Total > 0 {
+						state = fmt.Sprintf("%d omitted", m.Total)
+					}
+				}
+				row := "  · " + m.DisplayName() + " " + state
+				lines = append(lines, selectedRowStyle(truncateCell(row, modalContentWidth(modalWidth)), i == b.agentList.cursor))
+				continue
+			}
 			symbol := agentStatusSymbol(entry.window.Status)
-			if b.herdrHost && entry.window.Status == "unknown" {
+			core := entry.window.Core
+			if (b.herdrHost || core != nil) && entry.window.Status == "unknown" {
 				symbol = "?"
 			} else if symbol == "" {
 				// The modal lists every window, so idle/unknown (badge-less
@@ -2691,7 +2732,19 @@ func (b Board) viewAgentListModal() string {
 				symbol = "·"
 			}
 			display := fmt.Sprintf("  %s %s", symbol, truncateCell(sanitizeSingleLine(entry.window.WindowName), 24))
-			if ref := agentWindowRef(entry.window); ref != "" {
+			if core != nil {
+				display = "  " + symbol + " " + core.Terminal
+				if core.Stale {
+					display += "  " + cmp.Or(offline[core.Terminal], "stale")
+				}
+				if core.Helpers > 0 {
+					display += fmt.Sprintf("  +%d helper", core.Helpers)
+					if core.Helpers > 1 {
+						display += "s"
+					}
+				}
+				display += "  " + truncateCell(sanitizeSingleLine(entry.window.WindowName), 24)
+			} else if ref := agentWindowRef(entry.window); ref != "" {
 				display = fmt.Sprintf("  %s %s  %s", symbol, truncateCell(sanitizeSingleLine(ref), 16), truncateCell(sanitizeSingleLine(entry.window.WindowName), 24))
 			}
 			if entry.window.Agent != "" {
@@ -2708,17 +2761,13 @@ func (b Board) viewAgentListModal() string {
 			lines = append(lines, helpStyle.Render("▼"))
 		}
 	}
-	if disconnected {
+	if len(notes) > 0 {
 		lines = append(lines, "")
-		lines = append(lines, "cenci-watch disconnected — showing last known agents")
+		lines = append(lines, truncateCell(strings.Join(notes, " · "), modalContentWidth(modalWidth)))
 	}
 
 	lines = append(lines, "")
-	hints := b.agentListHints()
-	if len(entries) == 0 {
-		hints = b.agentListEmptyHints()
-	}
-	agentListStatusBar := NewStatusBar(hints)
+	agentListStatusBar := NewStatusBar(b.agentRowHints(entries))
 	lines = append(lines, agentListStatusBar.View(modalContentWidth(modalWidth), 0, 0))
 
 	modalContent := strings.Join(lines, "\n")
