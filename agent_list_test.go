@@ -49,6 +49,9 @@ func TestCoreAgentsInsideTmux(t *testing.T) {
 	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
 	b = sendKey(t, b, keyMsg("A"))
 	view := b.View()
+	if strings.Contains(view, "claude-code  claud") {
+		t.Fatal("terminal repeated its client as a truncated label")
+	}
 	for _, want := range []string{"dev:5", "▶ t1", "! box/t1", "42-implement", "+1 helper"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("missing %q in %s", want, view)
@@ -225,6 +228,24 @@ func TestCoreMachinesWithoutVisibleRows(t *testing.T) {
 	m, cmd := b.Update(arrowMsg(tea.KeyEnter))
 	if cmd != nil || m.(Board).mode != agentListMode || len(fe.RunShellCalls) != 0 {
 		t.Fatal("machine information became a focus target")
+	}
+}
+
+func TestCoreAgentListFitsSmallScreens(t *testing.T) {
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	s := coreAgents(t)
+	s.Windows = threeWindows()
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+	b = sendKeys(t, b, "A", "k")
+	for _, size := range [][2]int{{20, 6}, {45, 10}, {80, 11}} {
+		b = sendKey(t, b, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		b = watchUpdate(t, b, cenciWatchErrorMsg{err: errors.New("offline")})
+		for _, want := range []string{"? box/t1", "! box/t1"} {
+			if v := b.View(); !strings.Contains(v, want) || lipgloss.Width(v) > b.Width || lipgloss.Height(v) > b.Height {
+				t.Errorf("at %v want %q within bounds: %s", size, want, v)
+			}
+			b = watchUpdate(t, b, agentSnapshotMsg{snapshot: s})
+		}
 	}
 }
 
