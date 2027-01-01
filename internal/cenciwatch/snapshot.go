@@ -2,6 +2,7 @@ package cenciwatch
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -91,6 +92,8 @@ type WindowState struct {
 	Core *CoreRef `json:"-"`
 	// A single paneless hook can match a fresh local Core terminal.
 	HerdrTerminal string `json:"herdr_terminal,omitempty"`
+	Owned         string `json:"owned,omitempty"`
+	HerdrFinished bool   `json:"herdr_finished,omitempty"`
 	PaneID        string `json:"pane_id,omitempty"`
 	Association   string `json:"association,omitempty"`
 	// HerdrPaneID identifies a Herdr-sourced pane and is never read from cenci.
@@ -138,6 +141,14 @@ type CoreRef struct {
 // DisplayWindows keeps the original windows for cleanup and actions. For
 // display only, fold an unambiguous hook into its matching local terminal.
 func (s StateSnapshot) DisplayWindows() []WindowState {
+	// Watch retains completed runs after their terminals close. Only an
+	// explicit finish distinguishes them from live turns missing in a partial view.
+	closed := func(w WindowState) bool {
+		return w.Owned == "herdr" && w.HerdrFinished && w.Status == "done"
+	}
+	if slices.ContainsFunc(s.Windows, closed) {
+		s.Windows = slices.DeleteFunc(slices.Clone(s.Windows), closed)
+	}
 	if s.Herdr == nil {
 		return s.Windows
 	}

@@ -6,6 +6,27 @@ import (
 	"testing"
 )
 
+func TestDisplayWindowsRetainedOutcomes(t *testing.T) {
+	const wire = `{"windows":[
+		{"window_name":"closed","owned":"herdr","herdr_finished":true,"status":"done"},
+		{"window_name":"older","owned":"herdr","status":"done"},
+		{"window_name":"failure","owned":"herdr","herdr_finished":true,"status":"failed"},
+		{"window_name":"interrupted","owned":"herdr","herdr_finished":true,"status":"stopped"},
+		{"window_name":"unowned","herdr_finished":true,"status":"done"}
+	]}`
+	var s StateSnapshot
+	if err := json.Unmarshal([]byte(wire), &s); err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range []*HerdrView{nil, {Truncated: true}} {
+		s.Herdr = view
+		got := s.DisplayWindows()
+		if !reflect.DeepEqual(got, s.Windows[1:]) {
+			t.Errorf("view %+v: want only the closed completion hidden, got %+v", view, got)
+		}
+	}
+}
+
 func TestDisplayWindowsMixedCoreSnapshot(t *testing.T) {
 	// Cenci watch/pkg/watch/herdr_test.go wire format, with the same terminal
 	// number on two machines and a helper reported before its parent.

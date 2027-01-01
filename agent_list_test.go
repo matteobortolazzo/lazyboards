@@ -41,6 +41,36 @@ func watchUpdate(t *testing.T, b Board, msg tea.Msg) Board {
 	return m.(Board)
 }
 
+func TestFinishedHerdrTurnLeavesBoard(t *testing.T) {
+	// Watch 2.145.19 keeps a completed turn in windows after Core drops
+	// the terminal. Use a board fixture ticket in place of the observed one.
+	const snapshot = `{"windows":[
+		{"window_name":"42-implement-abcdef12","agent":"claude","status":"done","owned":"herdr","herdr_terminal":"t3","herdr_finished":true},
+		{"window_name":"7-review","session":"dev","window_index":"1","agent":"codex","status":"done"}
+	],"summary":{"total":2,"done":2},"herdr":{"machines":[{"name":"local","local":true,"state":"connected","agents":[]}]}}`
+	var s cenciwatch.StateSnapshot
+	if err := json.Unmarshal([]byte(snapshot), &s); err != nil {
+		t.Fatal(err)
+	}
+	b := newAgentListBoard(t, &action.FakeExecutor{}, nil)
+	b = watchUpdate(t, b, agentSnapshotMsg{snapshot: &s})
+	if _, _, done, _, _, _ := b.agentCounts(); done != 1 {
+		t.Errorf("done count = %d, want only the open window", done)
+	}
+	if v := b.View(); strings.Contains(v, "claude") || !strings.Contains(v, "codex") {
+		t.Errorf("expected only the open window's badge: %s", v)
+	}
+	if v := sendKey(t, b, keyMsg("A")).View(); strings.Contains(v, "42-implement") || !strings.Contains(v, "7-review") {
+		t.Errorf("unexpected Agents list: %s", v)
+	}
+	if msg := sendKeys(t, b, "g", "a").statusBar.message; !strings.Contains(msg, "No agent windows for #42") {
+		t.Errorf("jump to closed tab: %q", msg)
+	}
+	if len(s.Windows) != 2 || s.Summary.Done != 2 || s.Windows[0].WindowName != "42-implement-abcdef12" {
+		t.Fatal("display changed the operational snapshot")
+	}
+}
+
 func TestCoreAgentsInsideTmux(t *testing.T) {
 	fe := &action.FakeExecutor{}
 	b := newAgentListBoard(t, fe, nil)
